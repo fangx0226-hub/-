@@ -1,0 +1,93 @@
+/**
+ * @file    hal_drivers.h
+ * @brief   L1 硬件驱动抽象层统一接口契约（唯一允许碰寄存器的层）
+ * @layer   L1 hal
+ *
+ * 中断优先级表（AGENTS 接口约定，高→低）：
+ *   1. FIFO 场中断（P3.3 VSY）—— 锁存整帧：仅复位 WRST/置 WEN 时窗/置帧标志
+ *   2. 系统 10ms tick          —— 仅置调度标志
+ *   3. UART 收发               —— 仅数据搬运（严禁阻塞，GND2 UART 延时 0.4s 实证）
+ *
+ * 层规则：本层只被 L2/L4/app 经调度器向下调用，禁止调用任何上层接口。
+ * C89 纪律：所有实现局部变量置于块顶；ISR 内禁止浮点/遍历/延时。
+ */
+
+#ifndef HAL_DRIVERS_H
+#define HAL_DRIVERS_H
+
+#include "app_types.h"
+#include "hal_config.h"
+
+/* =====================================================================
+ * 一、camera_drv —— AL422B(U8) 帧缓存驱动
+ *   数据流：场中断锁存 → 主循环(vision 层驱动)按需读出 + 同步二值化。
+ *   vision 层主动拉取（向下调用合规），本层提供 FIFO 读出原语。
+ * ===================================================================== */
+void   camera_init(void);              /* 引脚/场中断/摄像头配置串口初始化 */
+uint8  camera_frame_locked(void);      /* 1=场中断已锁存整帧待读出 */
+void   camera_frame_ack(void);         /* 帧被消费后清锁存标志（主循环调用） */
+void   camera_fifo_rewind(void);       /* RRST+OE 时序复位读指针至帧首 */
+/* 批量行读出：RCK 时序连读 len 字节写入 row_buf（单行 160B 量级，
+ * 相比逐字节接口降低 19,200 次函数调用开销；Phase 1 Review 修订项 1）。
+ * row_buf 由调用方提供（160B 临时行缓冲），FIFO 数据不在本层驻留。 */
+void   camera_fifo_read_row(uint8 *row_buf, uint16 len);
+uint32 camera_frame_id(void);          /* 已锁存帧计数（帧号一致性校验） */
+
+/* =====================================================================
+ * 二、motor_drv —— DRV8701E 双电机驱动（EN=PWM, PH=DIR）
+ *   nSLEEP 由驱动板 S1 物理开关控制，MCU 无权操作 → 停车安全锁为软件义务。
+ *   换向保护：方向切换前先输出若干周期 PWM=0（防直通冲击）。
+ * ===================================================================== */
+void  motor_init(void);                /* PWM/DIR 引脚初始化，初始即锁定 PWM=0 */
+void  motor_set(int16 l_duty, int16 r_duty); /* 正=前进 负=倒转；内部分解 EN/PH */
+void  motor_stop_lock(void);           /* 强制双轮 PWM=0 并锁存（停车安全锁） */
+uint8 motor_pwm_all_zero(void);        /* 1=双轮当前 PWM 均为 0（IAP 前置校验） */
+
+/* =====================================================================
+ * 三、encoder_drv —— 左右轮编码器
+ *   read_clear：读取本周期增量并清零（10ms 域由调度层调用一次）。
+ *   单位：脉冲计数（速度换算常数在 wheel_pi 的 param 中标定）。
+ * ===================================================================== */
+void encoder_init(void);
+void encoder_read_clear(int16 *enc_l, int16 *enc_r);
+
+/* =====================================================================
+ * 四、servo_drv —— 舵机硬件 PWM
+ * ===================================================================== */
+void servo_init(void);                 /* 硬件 PWM 通道初始化，输出中位 */
+void servo_set_pulse(uint16 pulse_us); /* 写脉宽（机械限位内，servo_drv 内钳位） */
+
+/* =====================================================================
+ * 五、imu_drv —— 姿态/角速度（坡道判定输入，一-6）
+ * ===================================================================== */
+void  imu_init(void);
+int16 imu_gyro_y(void);                /* Y 轴角速度原始值（定点，零漂标定后） */
+
+/* =====================================================================
+ * 六、flash_param —— STC32G IAP 参数持久化（AGENTS 一-12 IAP 安全锁）
+ *   前置校验（Phase 1 Review 修订项 2，放宽自 CAR_STOPPED 单态）：
+ *     state != CAR_RUNNING  且  motor_pwm_all_zero() == 1
+ *   → 允许开机 CAR_IDLE 加载、CAR_CONFIG/CAR_STOPPED 保存；
+ *   任一不满足立即返回错误码拒绝执行（禁止静默延后重试）。
+ * ===================================================================== */
+#define FLASH_PARAM_OK               0u
+#define FLASH_PARAM_ERR_NOT_STOPPED  1u   /* 运行态或 PWM≠0，拒绝执行 */
+#define FLASH_PARAM_ERR_CRC          2u   /* magic/crc 校验失败 */
+#define FLASH_PARAM_ERR_PROG         3u   /* IAP 编程失败 */
+
+uint8 flash_param_save(CarState_e state);  /* g_param 整体写入独立扇区（含 CRC） */
+uint8 flash_param_load(CarState_e state);  /* flash → g_param（失败由调用者回退默认值） */
+
+/* =====================================================================
+ * 七、ui_drv —— 按键/LED/蜂鸣/拨码开关（调参与现场诊断）
+ * ===================================================================== */
+void   ui_init(void);
+void   ui_10ms(void);                 /* 10ms 非阻塞节拍：蜂鸣计时+按键消抖
+                                          （Phase 1 Review 修订项 4，
+                                           scheduler 每 10ms 无条件调用） */
+void   ui_buzzer_beep(uint8 times);    /* 事件提示（过十字 1/障碍 2/出环 3，非阻塞） */
+void   ui_led_set(uint8 mask);         /* LED 状态位图 */
+uint8  ui_switch_read(void);           /* 8 位拨码开关（模式/速度档选择） */
+uint8  ui_key_read(void);              /* 消抖后的稳定键值（0=无键） */
+
+#endif /* HAL_DRIVERS_H */
