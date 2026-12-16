@@ -106,7 +106,7 @@ void param_default_load(void)
     g_param.bin_adapt_en    = 1u;      /* 默认启用自适应（大津/动态） */
 
     /* --- L3 搜线阈值（Phase 3） --- */
-    g_param.line_ref_col     = 80u;    /* 车体参考列 = IMG_W/2，实车按安装偏置标定 */
+    g_param.line_ref_col     = 94u;    /* 车体参考列 = IMG_W/2（原生 188 宽），实车按安装偏置标定 */
     g_param.line_seed_win    = 12u;    /* 起点落暗区搜索窗占位 */
     g_param.line_min_width_px = 6u;    /* 最小白段宽度占位 */
     g_param.line_width_tol_pct = 60u;  /* 行宽容差 ±60%（标定条件：半宽表占位） */
@@ -139,11 +139,12 @@ void param_default_load(void)
     g_param.spd_min_cm_s     = 120u;   /* 运行速度下限 120cm/s 占位 */
 
     /* --- 120 行赛道半宽表（透视标定，一-9 审计建议重标） ---
-     * 占位线性近似：远端(行0)≈25px → 近端(行118)≈70px。
-     * 标定条件：摄像头型号已锁定逐飞 总钻风 MT9V034，安装高度/视场未锁定，实车按
-     * "few 关键行实测 + 插值生成"整体覆写（GND22_AUDIT 2.4 节）。 */
+     * 占位线性近似（按原生 188 宽等比占位）：远端(行0)≈29px → 近端(行118)≈82px。
+     * 标定条件：摄像头型号已锁定逐飞 总钻风 MT9V034（188x120），
+     * 安装高度/视场未锁定，实车按"few 关键行实测 + 插值生成"整体覆写
+     * （GND22_AUDIT 2.4 节）。 */
     for (i = 0; i < IMG_H; i++) {
-        g_param.half_width[i] = 25u + (uint16)(i * 45u) / 118u;
+        g_param.half_width[i] = 29u + (uint16)(i * 53u) / 118u;
     }
 
     /* --- flash 校验字段 --- */

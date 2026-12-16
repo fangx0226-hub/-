@@ -35,12 +35,12 @@ def check(name, cond, detail=""):
 # ---------------------------------------------------------------------
 # 公共参数（与 config/param_default.c 一致）
 # ---------------------------------------------------------------------
-IMG_W = 160
+IMG_W = 188
 IMG_H = 120
 ROW_NEAR = 118
 ROW_FAR = 27
 LINE_LOST = 0xFF
-REF_COL = 80
+REF_COL = 94
 SEED_WIN = 12
 MIN_WIDTH = 6
 WIDTH_TOL = 60
@@ -48,7 +48,7 @@ FILL_MAX = 10
 LOST_BREAK = 6
 CROSS_RATIO = 140
 START_RATIO = 60
-HALF_WIDTH = [25 + (i * 45) // 118 for i in range(IMG_H)]
+HALF_WIDTH = [29 + (i * 53) // 118 for i in range(IMG_H)]
 
 
 # ---------------------------------------------------------------------

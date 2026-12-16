@@ -24,7 +24,7 @@
  *   写方始终写另一个缓冲，完成后原子交换索引并置 g_img_frame_ready。
  *   定义于 vision.c（Phase 2 实现；本文件仅契约）。
  * ===================================================================== */
-extern XDATA uint8 g_img_bitmap[2][IMG_H][IMG_STRIDE];  /* 2 x 2.4KB */
+extern XDATA uint8 g_img_bitmap[2][IMG_H][IMG_STRIDE];  /* 2 x 2.88KB */
 extern uint8       g_img_active_idx;    /* 最新完成帧缓冲索引 0/1 */
 extern uint32      g_img_frame_id;      /* 递增帧号（TrackInfo.frame_id 来源） */
 

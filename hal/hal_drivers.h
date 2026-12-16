@@ -27,9 +27,9 @@ void   camera_init(void);              /* 引脚/场中断/摄像头配置串口
 uint8  camera_frame_locked(void);      /* 1=场中断已锁存整帧待读出 */
 void   camera_frame_ack(void);         /* 帧被消费后清锁存标志（主循环调用） */
 void   camera_fifo_rewind(void);       /* RRST+OE 时序复位读指针至帧首 */
-/* 批量行读出：RCK 时序连读 len 字节写入 row_buf（单行 160B 量级，
- * 相比逐字节接口降低 19,200 次函数调用开销；Phase 1 Review 修订项 1）。
- * row_buf 由调用方提供（160B 临时行缓冲），FIFO 数据不在本层驻留。 */
+/* 批量行读出：RCK 时序连读 len 字节写入 row_buf（单行 188B 量级，
+ * 相比逐字节接口降低 22,560 次函数调用开销；Phase 1 Review 修订项 1）。
+ * row_buf 由调用方提供（188B 临时行缓冲），FIFO 数据不在本层驻留。 */
 void   camera_fifo_read_row(uint8 *row_buf, uint16 len);
 uint32 camera_frame_id(void);          /* 已锁存帧计数（帧号一致性校验） */
 

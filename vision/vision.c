@@ -4,19 +4,21 @@
  * @layer   L2 vision
  *
  * 核心流程（每帧，主循环上下文）：
- *   camera_fifo_rewind → 逐行 camera_fifo_read_row(160B 行缓冲)
+ *   camera_fifo_rewind → 逐行 camera_fifo_read_row(188B 行缓冲)
  *   → 用【上一帧统计的 Otsu 阈值】同步二值化 → 位打包写后台位图
  *   → 逐像素累积本帧直方图 hist[256] → 帧末大津整数计算更新下一帧阈值
  *   → 交换 ping-pong 索引 + 置就绪。
- *   原始灰度仅存在于 160B 行缓冲的流通过程，全幅不驻留 MCU RAM
+ *   原始灰度仅存在于 188B 行缓冲的流通过程，全幅不驻留 MCU RAM
  *   （AGENTS 接口约定）。
  *
  * 极性约定（perception 搜线依赖）：位图 1=白（赛道），0=黑（背景/边线外）。
+ * 位图几何：188x120 原生分辨率，每行 IMG_STRIDE=24 字节，末字节仅高 4 位有效
+ *   （188 = 23*8 + 4，低 4 位补 0）。
  *
  * 大津整数定点（AGENTS 二-9：无 float）：
  *   判据 D = (w0*w1/total) * (u0-u1)^2，各量 uint32：
- *     w0*w1 ≤ (total/2)^2 = 9.2e7（32 位安全）
- *     除 total 后 ≤ 4800，乘 (u0-u1)^2 ≤ 65025 → D ≤ 3.1e8（32 位安全）
+ *     w0*w1 ≤ (total/2)^2 = 1.27e8（32 位安全）
+ *     除 total 后 ≤ 5640，乘 (u0-u1)^2 ≤ 65025 → D ≤ 3.67e8（32 位安全）
  *   逐级遍历 256 灰度级，取 D 最大者为阈值。
  *   已知特性（主机验证 tests/phase2_host_check.py 证实）：判据在
  *   "空谷/平顶"区间恒定时，整数截断噪声会使 argmax 在谷内漂移，
@@ -39,7 +41,7 @@ uint32 g_img_frame_id = 0;        /* 递增帧号（camera 锁存计数同步）
 /* =====================================================================
  * 内部状态
  * ===================================================================== */
-static XDATA uint8  s_row_buf[IMG_W];       /* 160B 行缓冲（灰度单行流通） */
+static XDATA uint8  s_row_buf[IMG_W];       /* 188B 行缓冲（灰度单行流通） */
 static XDATA uint16 s_hist[256];            /* 本帧灰度直方图（512B） */
 static uint16 s_otsu_th;                    /* 生效阈值=上一帧 Otsu 结果 */
 static uint8  s_frame_ready = 0;            /* 存在未消费新帧 */
@@ -53,7 +55,7 @@ static uint8  s_frame_ready = 0;            /* 存在未消费新帧 */
  * ===================================================================== */
 static uint16 otsu_compute(void)
 {
-    uint32 total = 0u;        /* 总像素数 = IMG_H*IMG_W = 19200 */
+    uint32 total = 0u;        /* 总像素数 = IMG_H*IMG_W = 22560 */
     uint32 sum_all = 0u;      /* 灰度总和 */
     uint32 w0 = 0u;           /* 类 0 权重（像素计数累积） */
     uint32 sum0 = 0u;         /* 类 0 灰度和累积 */
@@ -139,6 +141,10 @@ static void row_pack_gray(uint8 row, uint16 threshold)
             byte_idx++;
         }
     }
+    /* 188 列末字节不足 8 位：写入剩余高位（低 4 位保持 0） */
+    if (byte_idx < (uint8)IMG_STRIDE) {
+        g_img_bitmap[1u - g_img_active_idx][row][byte_idx] = acc;
+    }
 }
 
 /* =====================================================================
@@ -164,6 +170,10 @@ static void row_pack_binary(uint8 row)
             bit_mask = 0x80u;
             byte_idx++;
         }
+    }
+    /* 188 列末字节不足 8 位：写入剩余高位（低 4 位保持 0） */
+    if (byte_idx < (uint8)IMG_STRIDE) {
+        g_img_bitmap[1u - g_img_active_idx][row][byte_idx] = acc;
     }
 }
 

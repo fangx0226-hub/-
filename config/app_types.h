@@ -5,7 +5,7 @@
  *
  * 硬规范依据（AGENTS.md）：
  *   - 二-9  禁止控制热路径 float → 本文件所有物理量一律定点整数
- *   - 二-10 禁止 uint8 全幅图像数组 → 位图存储 IMG_STRIDE=20B/行
+ *   - 二-10 禁止 uint8 全幅图像数组 → 位图存储 IMG_STRIDE=24B/行
  *   - 二-12 禁止计时按帧计数 → elem_sm_t 内置 tick_cnt
  *   - 一-12 IAP Flash 安全锁 → Param_t 末尾 magic + crc16
  *
@@ -43,12 +43,13 @@ typedef signed int     int16;
 typedef signed long    int32;
 
 /* =====================================================================
- * 三、图像几何宏（160x120 灰度源图 → 2.4KB/帧位图）
+ * 三、图像几何宏（逐飞总钻风 MT9V03X 原生 188x120 灰度源图 → 2.88KB/帧位图）
+ *   188 列不是 8 的整数倍：位图每行 24 字节，末字节仅高 4 位有效（低 4 位填 0）。
  * ===================================================================== */
-#define IMG_W               160         /* 图像列数（AL422B 单字节=1 像素） */
+#define IMG_W               188         /* 图像列数（逐飞 MT9V03X 原生宽度，AL422B 单字节=1 像素） */
 #define IMG_H               120         /* 图像行数 */
-#define IMG_STRIDE          (IMG_W / 8) /* 位图每行字节数 = 20 */
-#define IMG_BMP_FRAME_BYTES (IMG_H * IMG_STRIDE)  /* 2400B/帧 */
+#define IMG_STRIDE          ((IMG_W + 7) / 8) /* 位图每行字节数 = 24 */
+#define IMG_BMP_FRAME_BYTES (IMG_H * IMG_STRIDE)  /* 2880B/帧 */
 
 /* 行号语义常量（标定条件：摄像头型号已锁定为逐飞 总钻风 MT9V034，
  * 安装高度/镜头视场与处理窗口仍需实车标定后修订；

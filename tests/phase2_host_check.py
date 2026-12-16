@@ -164,7 +164,8 @@ check("CRC16 单字节 0xFF", crc16_ccitt(b"\xff") == 0xFF00)
 # 3. 位打包 MSB-first（与 vision.c row_pack_* 逻辑等价）
 # ---------------------------------------------------------------------
 def pack_row(row_bytes, threshold):
-    """row_pack_gray 等价：>threshold → 1，MSB-first，160 列 → 20 字节"""
+    """row_pack_gray 等价：>threshold → 1，MSB-first，188 列 → 24 字节
+    （末字节仅高 4 位有效，低 4 位补 0）"""
     out = []
     acc = 0
     bit = 0x80
@@ -176,21 +177,26 @@ def pack_row(row_bytes, threshold):
             out.append(acc)
             acc = 0
             bit = 0x80
+    if len(out) < (len(row_bytes) + 7) // 8:
+        out.append(acc)
     return out
 
 
-row = [random.randint(0, 255) for _ in range(160)]
+row = [random.randint(0, 255) for _ in range(188)]
 packed = pack_row(row, 128)
-check("位打包输出 20 字节", len(packed) == 20)
+check("位打包输出 24 字节（188 列）", len(packed) == 24)
 ok = True
-for byte_idx in range(20):
+for byte_idx in range(24):
     for bit_idx in range(8):
         col = byte_idx * 8 + bit_idx
-        expect = 1 if row[col] > 128 else 0
+        if col < 188:
+            expect = 1 if row[col] > 128 else 0
+        else:
+            expect = 0
         actual = (packed[byte_idx] >> (7 - bit_idx)) & 1
         if expect != actual:
             ok = False
-check("位打包列序/极性（col n → 字节 n/8 的 bit 7-n%8）", ok)
+check("位打包列序/极性（col n → 字节 n/8 的 bit 7-n%8，末字节低 4 位补 0）", ok)
 check("位图极性（灰度>阈值=白=1）",
       packed[0] & 0x80 == (0x80 if row[0] > 128 else 0))
 
