@@ -36,6 +36,14 @@ void perception_reset(void);        /* 全部元素状态机复位 + TrackInfo �
  * 返回 1=TrackInfo 已更新；0=无新帧。 */
 uint8 perception_frame_process(int32 odom_dist_cm, uint32 sys_tick_10ms);
 
+/* 10ms 域帧龄维护：连续无新帧达 param.stale_max_tick 置 TrackInfo.img_stale
+ * （调度层每 10ms 无条件调用；TrackInfo 生产者唯一，禁止他模块直改） */
+void perception_10ms(uint32 sys_tick_10ms);
+
+/* IMU 角速度注入（调度层 10ms 域从 hal imu_drv 读取后传入；
+ * L3 只向下调用 vision，不直接触碰 hal，见层规则） */
+void perception_input_imu(int16 gyro_y);
+
 /* TrackInfo 只读消费接口（control 10ms 域取最新就绪帧，不随帧率波动）。
  * 返回内部静态实例地址，仅主循环上下文访问（生产/消费协作式，无并发）。 */
 const TrackInfo_t *perception_track(void);

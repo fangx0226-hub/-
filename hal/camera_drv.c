@@ -61,9 +61,9 @@ void camera_init(void)
     s_frame_locked = 0;
     s_lock_cnt = 0;
 
-    /* 摄像头配置串口（PB.6/PB.7，MT9V034/OV7725 寄存器配置）
-     * TODO(LOCK): 逐飞库 UART 通道与波特率（115200/9600 按摄像头型号）
-     * 实车接入时绑定，当前由 hal_config.h CAM_UART_PORT_NAME 占位。 */
+    /* 摄像头配置接口：逐飞 总钻风 MT9V034（仅支持 IIC，PB.6=SCL/PB.7=SDA）
+     * TODO(LOCK): 逐飞库 zf_device_mt9v03x 驱动接入时绑定 IIC 时序与
+     * 图像参数配置（曝光/帧率/增益），当前由 hal_config.h CAM_CFG_* 占位。 */
 }
 
 /* =====================================================================

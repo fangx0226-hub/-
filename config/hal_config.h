@@ -16,11 +16,15 @@
  * 一、选型开关（硬件型号解耦）
  * ===================================================================== */
 
-/* 摄像头型号：主板自带 AL422B(U8) 帧缓存，两类均为 FIFO 读出方式，
- * 差异仅在配置串口初始化与二值化策略（vision 层按宏分支） */
-#define CAM_MT9V034     1       /* 灰度摄像头（默认） */
-#define CAM_OV7725      2       /* 硬件二值化摄像头 */
-#define CAM_TYPE        CAM_MT9V034
+/* 摄像头型号（已确定）：逐飞科技 总钻风 MT9V034（MT9V03X 灰度全局快门，
+ * 逐飞 STC32G144K 开源库 zf_device_mt9v03x 驱动）。
+ * 配置接口为 IIC（SCL=PB.6 / SDA=PB.7，频率建议 <50kHz）；
+ * 主板侧经 AL422B(U8) FIFO 8 位数据口读出，再同步二值化写入位图。
+ * 差异仅在配置接口初始化与二值化策略（vision 层按宏分支）。 */
+#define CAM_SEEKFREE_MT9V034 1  /* 逐飞 总钻风 MT9V034 灰度（已锁定） */
+#define CAM_MT9V034     1       /* 兼容别名：灰度摄像头 */
+#define CAM_OV7725      2       /* 保留：硬件二值化摄像头（未选用） */
+#define CAM_TYPE        CAM_SEEKFREE_MT9V034
 
 /* 编码器制式：ENC_AB=正交解码（默认，主板 8.x/9.x），ENC_DIR=方向+速度 */
 #define ENC_DIR         1
@@ -67,9 +71,11 @@
 #define CAM_OE_PORT         P7
 #define CAM_OE_BIT          2
 
-/* 摄像头配置串口（MT9V034/OV7725 寄存器配置）：PB.6/PB.7 */
-#define CAM_UART_PORT_NAME  "PB.6/PB.7"
-/* TODO(LOCK): 摄像头串口具体 UART 外设与波特率待逐飞库接入后绑定 */
+/* 摄像头配置接口（逐飞 总钻风 MT9V034 仅支持 IIC 配置）：PB.6/PB.7 */
+#define CAM_CFG_SCL_PORT_NAME   "PB.6"  /* IIC-SCL（逐飞库 IO_PB6） */
+#define CAM_CFG_SDA_PORT_NAME   "PB.7"  /* IIC-SDA（逐飞库 IO_PB7） */
+#define CAM_CFG_IIC_DELAY_US    50u     /* 总钻风 IIC 延时（逐飞库建议 <50kHz） */
+/* TODO(LOCK): 逐飞库 zf_device_mt9v03x 接入时的 IIC 软件时序绑定 */
 
 /* =====================================================================
  * 三、DRV8701E 双电机驱动引脚（EN=PWM 占空比，PH=DIR 方向）

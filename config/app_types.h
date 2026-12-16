@@ -50,8 +50,9 @@ typedef signed long    int32;
 #define IMG_STRIDE          (IMG_W / 8) /* 位图每行字节数 = 20 */
 #define IMG_BMP_FRAME_BYTES (IMG_H * IMG_STRIDE)  /* 2400B/帧 */
 
-/* 行号语义常量（标定条件：摄像头安装高度与镜头型号未锁定，
- * Phase 2 实车标定后修订；当前取 GND22 标定参考值） */
+/* 行号语义常量（标定条件：摄像头型号已锁定为逐飞 总钻风 MT9V034，
+ * 安装高度/镜头视场与处理窗口仍需实车标定后修订；
+ * 当前取 GND22 标定参考值） */
 #define ROW_NEAR            118         /* 最近视场行（车头前沿） */
 #define ROW_FAR             27          /* 约 170cm 远处行（GND22 标定） */
 #define COL_LEFT_EDGE       0
@@ -214,6 +215,39 @@ typedef struct {
     /* --- L2 二值化（binarize） --- */
     uint16 bin_threshold;     /* 固定阈值（自适应关闭时生效） */
     uint8  bin_adapt_en;      /* 自适应阈值使能（大津/动态） */
+
+    /* --- L3 搜线阈值（Phase 3） --- */
+    uint8  line_ref_col;              /* 车体参考列（直行中线基准，像素） */
+    uint8  line_seed_win;             /* 起点落暗区时左右搜索窗（像素） */
+    uint8  line_min_width_px;         /* 最小有效白段宽度（像素） */
+    uint8  line_width_tol_pct;        /* 行宽相对 half_width*2 容差（%） */
+    uint8  line_fill_max_lost;        /* 单边丢线/远端外推最大连续行数 */
+    uint8  line_lost_break;           /* 连续丢线停止上行搜索行数 */
+    uint8  line_foresight_row;        /* 感知建议前瞻行 */
+    uint8  stale_max_tick;            /* 丢图判定：无新帧 tick 阈值（3=30ms） */
+    uint16 lost_stop_tick;            /* 持续失线/停帧强制停车 tick（100=1s） */
+
+    /* --- L3 元素特征阈值（多帧确认 + 距离兜底，Phase 3） --- */
+    uint16 cross_width_ratio_pct;     /* 十字行宽异常比（% of expected） */
+    uint8  ring_lost_rows;            /* 环岛单侧丢线行数阈值 */
+    uint8  ring_confirm_frames;       /* 环岛进入确认帧数 */
+    uint16 ramp_width_ratio_pct;      /* 坡道宽度异常比（%） */
+    int16  ramp_gyro_thr;             /* 坡道 IMU Y 轴角速度阈值 */
+    uint8  ramp_confirm_frames;       /* 坡道确认帧数 */
+    uint8  obs_jump_px;               /* 障碍边线跳变阈值（像素） */
+    uint8  obs_confirm_frames;        /* 障碍确认帧数 */
+    uint16 startline_width_ratio_pct; /* 起跑线宽度骤减比（%） */
+    uint8  startline_jump_cnt;        /* 起跑线行内明暗跳变计数阈值 */
+    uint8  startline_confirm_frames;  /* 起跑线确认帧数 */
+
+    /* --- L4 控制阈值（Phase 3） --- */
+    uint16 steer_rate_us_per_tick;    /* 舵机脉宽变化率限幅，us/10ms */
+    uint8  fore_ring_row;             /* 环岛前瞻覆盖行 */
+    uint16 straight_err_max;          /* 直道判定 |error| 上限（像素） */
+    uint16 curve_err_min;             /* 弯道判定 |error| 下限（像素） */
+    uint16 enc_pulse_per_cm;          /* 编码器脉冲→cm 换算（实车标定） */
+    uint16 spd_accel_step;            /* 每 10ms tick 目标速度最大变化，cm/s */
+    uint16 spd_min_cm_s;              /* 正常运行速度下限，cm/s */
 
     /* --- 120 行赛道半宽标定表（像素，透视标定） ---
      * 标定条件：摄像头型号/高度/镜头未锁定，当前为占位线性近似，

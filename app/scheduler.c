@@ -1,14 +1,16 @@
 /**
  * @file    scheduler.c
- * @brief   调度骨架（Phase 1：展示双域解耦框架与停车安全锁调用链）
+ * @brief   调度层（帧域/控制域双域解耦；唯一允许调用各模块周期入口的地方）
  * @layer   app scheduler
- *
- * Phase 1 状态：仅骨架。control 子模块函数体由 Phase 2 下发实现，
- *   本文件调用链即为最终形态契约（Review 通过后不改变结构）。
  *
  * 并发模型：s_tick_flag 由 ISR 置位、主循环清零消费（volatile 单字节，
  *   8051 系原子访问）；所有任务在主循环上下文顺序执行 → TrackInfo/
  *   位图双缓冲的生产消费无锁协作，ISR 只做锁存/置标志（AGENTS 二-2）。
+ *
+ * 双域节拍（AGENTS 一-14）：
+ *   帧域（~13-15ms，允许波动）：vision_frame_process → perception_frame_process
+ *   控制域（固定 10ms）：ui_10ms → perception 输入 → control_10ms → perception 帧龄
+ *   停车安全锁内聚于 control_10ms（非 CAR_RUNNING 持续锁 PWM=0 + PI 清零）
  */
 
 #include "scheduler.h"
@@ -22,8 +24,6 @@
  * 内部状态
  * ===================================================================== */
 static volatile uint8 s_tick_flag = 0;   /* 10ms 节拍标志（ISR 置位） */
-static uint32 s_tick_cnt = 0;            /* 系统 tick 计数（时基，透传 L3） */
-static int32  s_odom_cm = 0;             /* 编码器累计总里程，cm（透传 L3） */
 
 /* =====================================================================
  * ISR 入口：挂接于 10ms 硬件定时器中断向量（逐飞库通道 Phase 2 绑定）
@@ -36,50 +36,23 @@ void scheduler_tick_isr(void)
 
 /* =====================================================================
  * 控制域（10ms 固定节拍，与图像帧率解耦）
- *   Phase 1 骨架版：为 Review 可见性展开调用链；
- *   Phase 2 本函数体收敛为 control_10ms() 单入口（AGENTS 二-14：
- *   层间只经调度器调用，控制层内部编排不下沉到调度层）。
+ *   单入口收敛到 control_10ms()（AGENTS 二-14：控制层编排不下沉调度层）；
+ *   时基/里程由 control 10ms 域维护，帧域经 control_tick_cnt()/
+ *   control_odom_cm() 透传 L3。
  * ===================================================================== */
 static void scheduler_control_10ms(void)
 {
-    CarState_e st;
-    int16 enc_l = 0;
-    int16 enc_r = 0;
-
-    st = stop_mgr_state();
-
-    /* 里程与时基维护（10ms 域累计，帧域透传 L3；正向前累加，
-     * 只前进不回退，与元素状态机距离锚点语义一致） */
-    s_tick_cnt++;
-    if (st == CAR_RUNNING) {
-        encoder_read_clear(&enc_l, &enc_r);
-        /* 里程换算：脉冲→cm 常数实车标定后进 param（Phase 2 TODO 标定） */
-        s_odom_cm += (int32)(enc_l + enc_r) / 2;
-    }
-
-    /* 非阻塞 UI 节拍（蜂鸣计时+按键消抖，每 10ms 无条件调用） */
+    /* 非阻塞 UI 节拍（蜂鸣计时 + 按键消抖，每 10ms 无条件调用） */
     ui_10ms();
 
-    if (st == CAR_RUNNING) {
-        /* --- 运行态：完整控制链，消费最新就绪 TrackInfo --- */
-        stop_mgr_10ms(enc_l, enc_r);                    /* 安全/计时停车 */
-        speed_planner_10ms(perception_track());         /* 优先级链+历史预减速 */
-        steer_ctrl_10ms(perception_track());            /* 动态前瞻+限幅链 PD */
-        diff_ctrl_10ms(perception_track());             /* 外环差速 Δv */
-        wheel_pi_10ms();                                /* 双轮独立 PI 输出 */
-        return;
-    }
+    /* IMU 角速度注入 L3（L3 层规则只向下调用 vision，不直接碰 hal） */
+    perception_input_imu(imu_gyro_y());
 
-    /* --- 停车安全锁（CAR_IDLE / CAR_CONFIG / CAR_STOPPED / CAR_FAULT）---
-     * 依据 AGENTS 一-13：nSLEEP 由驱动板 S1 物理开关控制（MCU 无权），
-     * 调试期间 S1 未合 → 电机无输出反馈 → 若 PI 继续积分将饱和，
-     * 发车瞬间暴冲。故非运行态下每个 10ms tick 持续执行：
-     *   ① motor_stop_lock：L1 强制锁定双轮 PWM=0
-     *   ② wheel_pi_reset：L4 双轮 PI 积分清零（持续清零，防累积）
-     *   ③ 舵机回中位（防发车前打角异常） */
-    motor_stop_lock();
-    wheel_pi_reset();
-    servo_set_pulse(g_param.servo_center_us);
+    /* 停车安全锁 + 完整控制链（control_10ms 内部编排，消费最新 TrackInfo） */
+    control_10ms(perception_track());
+
+    /* 帧龄维护：连续无新帧达阈值置 TrackInfo.img_stale（丢图保护） */
+    perception_10ms(control_tick_cnt());
 }
 
 /* =====================================================================
@@ -93,9 +66,9 @@ static void scheduler_frame_task(void)
     uint8 ret = 0;
 
     ret = vision_frame_process();       /* FIFO 读出 + 同步二值化 → ping-pong */
-    if (ret != 0) {
-        /* 里程/时基透传 L3（Phase 1 Review 修订项 3） */
-        (void)perception_frame_process(s_odom_cm, s_tick_cnt);
+    if (ret != 0u) {
+        /* 里程/时基透传 L3（control 10ms 域维护） */
+        (void)perception_frame_process(control_odom_cm(), control_tick_cnt());
     }
     camera_frame_ack();                 /* 清锁存标志（含 ret==0 的弃帧） */
 }
@@ -139,13 +112,13 @@ void scheduler_run(void)
 {
     for (;;) {
         /* --- 帧域：图像链（节拍跟随帧率，允许波动） --- */
-        if (camera_frame_locked() != 0) {
+        if (camera_frame_locked() != 0u) {
             scheduler_frame_task();
         }
 
         /* --- 控制域：10ms 固定节拍（与帧率解耦，防 D 项漂移） --- */
-        if (s_tick_flag != 0) {
-            s_tick_flag = 0;
+        if (s_tick_flag != 0u) {
+            s_tick_flag = 0u;
             scheduler_control_10ms();
         }
 

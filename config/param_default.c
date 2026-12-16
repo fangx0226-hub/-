@@ -46,7 +46,8 @@ void param_default_load(void)
     g_param.fore_obs_row     = 58u;     /* GND22 障碍前瞻覆盖 */
     g_param.fore_ramp_row    = 61u;     /* GND22 坡道前瞻覆盖 */
     /* 前瞻表：低速→fore_max（看得近），高速→fore_min 线性近似
-     * 标定条件：摄像头型号/高度未锁定，实车替换为实测标定表 */
+     * 标定条件：摄像头型号已锁定逐飞 总钻风 MT9V034，安装高度/视场未锁定，
+     * 实车替换为实测标定表 */
     for (i = 0; i < FORE_TABLE_N; i++) {
         g_param.fore_table[i] = (uint8)(g_param.fore_max
             - (uint16)(i * (uint16)(g_param.fore_max - g_param.fore_min))
@@ -104,9 +105,42 @@ void param_default_load(void)
     g_param.bin_threshold   = 128u;    /* MT9V034 灰度中值占位，实车标定 */
     g_param.bin_adapt_en    = 1u;      /* 默认启用自适应（大津/动态） */
 
+    /* --- L3 搜线阈值（Phase 3） --- */
+    g_param.line_ref_col     = 80u;    /* 车体参考列 = IMG_W/2，实车按安装偏置标定 */
+    g_param.line_seed_win    = 12u;    /* 起点落暗区搜索窗占位 */
+    g_param.line_min_width_px = 6u;    /* 最小白段宽度占位 */
+    g_param.line_width_tol_pct = 60u;  /* 行宽容差 ±60%（标定条件：半宽表占位） */
+    g_param.line_fill_max_lost = 10u;  /* 单边/远端补线最大连续行占位 */
+    g_param.line_lost_break  = 6u;     /* 连续丢 6 行停止上行（GND22 思想） */
+    g_param.line_foresight_row = 50u;  /* 感知建议前瞻行占位 */
+    g_param.stale_max_tick   = 3u;     /* 3 tick = 30ms 无新帧判丢图 */
+    g_param.lost_stop_tick   = 100u;   /* 100 tick = 1s 持续失线/停帧停车 */
+
+    /* --- L3 元素特征阈值（Phase 3，实车重标） --- */
+    g_param.cross_width_ratio_pct = 140u;   /* 行宽 ≥1.4 倍预期判宽行 */
+    g_param.ring_lost_rows   = 8u;     /* 单侧连续丢线 ≥8 行判环岛候选 */
+    g_param.ring_confirm_frames = 3u;  /* 环岛 3 帧确认占位 */
+    g_param.ramp_width_ratio_pct = 130u; /* 坡道宽行比值占位 */
+    g_param.ramp_gyro_thr    = 200;    /* IMU Y 角速度阈值占位（实车标定） */
+    g_param.ramp_confirm_frames = 3u;  /* 坡道 3 帧 IMU 确认占位 */
+    g_param.obs_jump_px      = 10u;    /* 边线跳变 10px（GND22 实证） */
+    g_param.obs_confirm_frames = 3u;   /* 障碍 3 帧确认占位 */
+    g_param.startline_width_ratio_pct = 60u; /* 行宽 ≤0.6 倍预期判骤减 */
+    g_param.startline_jump_cnt = 4u;   /* 行内明暗跳变计数阈值（GND22 黑边计 2 次） */
+    g_param.startline_confirm_frames = 2u;   /* 起跑线确认帧数占位 */
+
+    /* --- L4 控制阈值（Phase 3） --- */
+    g_param.steer_rate_us_per_tick = 100u;  /* 舵机变化率限幅 100us/10ms 占位 */
+    g_param.fore_ring_row    = 56u;    /* 环岛前瞻覆盖行占位 */
+    g_param.straight_err_max = 8u;     /* 直道判定 |err| ≤8px 占位 */
+    g_param.curve_err_min    = 20u;    /* 弯道判定 |err| ≥20px 占位 */
+    g_param.enc_pulse_per_cm = 100u;   /* 编码器脉冲/厘米占位，实车标定 */
+    g_param.spd_accel_step   = 30u;    /* 每 tick 最大速度变化 30cm/s 占位 */
+    g_param.spd_min_cm_s     = 120u;   /* 运行速度下限 120cm/s 占位 */
+
     /* --- 120 行赛道半宽表（透视标定，一-9 审计建议重标） ---
      * 占位线性近似：远端(行0)≈25px → 近端(行118)≈70px。
-     * 标定条件：摄像头型号/安装高度未锁定，实车按
+     * 标定条件：摄像头型号已锁定逐飞 总钻风 MT9V034，安装高度/视场未锁定，实车按
      * "few 关键行实测 + 插值生成"整体覆写（GND22_AUDIT 2.4 节）。 */
     for (i = 0; i < IMG_H; i++) {
         g_param.half_width[i] = 25u + (uint16)(i * 45u) / 118u;
