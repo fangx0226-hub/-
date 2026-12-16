@@ -80,6 +80,9 @@ void scheduler_init(void)
 {
     uint8 flash_ret = FLASH_PARAM_ERR_PROG;
 
+    /* ⓪ 系统时钟（逐飞库 96MHz，须先于任何定时/延时/Flash 操作） */
+    system_clock_init();
+
     /* ① 停车安全锁先于一切（上电即锁电机 + PI 积分清零） */
     motor_init();                       /* 初始即 PWM=0 */
     motor_stop_lock();
@@ -92,17 +95,19 @@ void scheduler_init(void)
         param_default_load();           /* 校验失败回退默认参数 */
     }
 
-    /* ③ 感知与控制链初始化（层序：L2 → L3 → L4） */
+    /* ③ 感知与控制链初始化（层序：L1 → L2 → L3 → L4） */
     servo_init();
     encoder_init();
     imu_init();
     ui_init();
+    camera_init();                      /* 逐飞 MT9V03X IIC+FIFO/DMA */
     vision_init();
     perception_init();
     control_reset();                    /* 发车前全模块复位 */
 
-    /* ④ 10ms tick 启动（逐飞库定时器通道 Phase 2 绑定后使能） */
+    /* ④ 10ms tick 启动：PIT TIM1 → scheduler_tick_isr（仅置标志） */
     s_tick_flag = 0;
+    system_tick_init(scheduler_tick_isr);
 }
 
 /* =====================================================================

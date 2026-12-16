@@ -1,27 +1,21 @@
 /**
  * @file    servo_drv.c
- * @brief   L1 舵机硬件 PWM 驱动实现
+ * @brief   L1 舵机硬件 PWM 驱动实现（已锁定：PA.0 = PWME_CH1P_PA0）
  * @layer   L1 hal
  *
- * 输出：硬件 PWM 写脉宽（软件 PWM 方案已在 STC32G 移植中废弃，
- *   GND22 AUDIT 模块四-5 红利）。占空比 = pulse_us / 周期。
- *
- * 逐飞库对接：逐飞库 PWM API（zf_driver_pwm）；
- *   SERVO_PIN_SEL == SERVO_PIN_P13_PA0 默认通道，P16/P17/P22 切换宏
- *   已预置（hal_config.h）；通道号 TODO(LOCK) 实车绑定。
+ * 硬件绑定（培训 3.5 / 原理图 V1.0.3.0）：
+ *   - 通道：PWME_CH1P_PA0（PA.0），硬件 PWM 50Hz（周期 20ms）
+ *   - 占空比满量程 10000：中位 1500us → 750（1.5ms/20ms）
+ *   - 培训样例实测参考：CENTER_DUTY = 750，±1° ≈ 2.8 duty
  *
  * 脉宽单位换算避免 float（AGENTS 二-9）：
  *   duty = pulse_us * PWM_DUTY_FULL / SERVO_PERIOD_US（先乘后除）
  */
 
 #include "hal_drivers.h"
+#include "zf_driver_pwm.h"
 
-/* 舵机 PWM 周期，us（50Hz 标准舵机 20ms；
- * 数字舵机 250Hz(4ms) 高频方案时本常量+注释同步修改，AGENTS 二-11）
- * TODO(LOCK): 按最终舵机型号锁定 */
-#define SERVO_PERIOD_US     20000u
-
-/* PWM 占空比满量程（与逐飞库 0~10000 制式对齐） */
+/* PWM 占空比满量程（与逐飞库 PWM_DUTY_MAX = 10000 对齐） */
 #define PWM_DUTY_FULL       10000u
 
 /* =====================================================================
@@ -34,11 +28,10 @@ static uint16 s_pulse_us = 1500u;   /* 当前脉宽（限位内） */
  * ===================================================================== */
 void servo_init(void)
 {
-    /* 硬件 PWM 通道初始化（逐飞库 pwm_init：SERVO_PIN_SEL 选定通道，
-     * 周期 SERVO_PERIOD_US）；初始输出中位 1500us */
-    s_pulse_us = 1500u;
-    /* PWM 占空比写入（逐飞库 pwm_set_duty(通道, duty)）：
-     *   duty = 1500 * PWM_DUTY_FULL / SERVO_PERIOD_US */
+    /* 硬件 PWM 通道初始化：PWME_CH1P_PA0，50Hz，初始占空比 0；
+     * 随后 control_reset 会通过 servo_set_pulse 写入中位脉宽 */
+    pwm_init(PWME_CH1P_PA0, SERVO_PWM_FREQ_HZ, 0u);
+    s_pulse_us = g_param.servo_center_us;
 }
 
 void servo_set_pulse(uint16 pulse_us)
@@ -54,9 +47,8 @@ void servo_set_pulse(uint16 pulse_us)
     /* 定点占空比换算：先乘后除，无 float */
     duty = ((uint32)clamped * PWM_DUTY_FULL) / SERVO_PERIOD_US;
 
-    /* PWM 占空比写入（逐飞库 pwm_set_duty(SERVO通道, duty)）
-     * TODO(LOCK): SERVO_PIN_SEL → 逐飞库通道号实车绑定 */
-    (void)duty;
+    /* 硬件 PWM 输出（逐飞库 PWM_DUTY_MAX = 10000） */
+    pwm_set_duty(PWME_CH1P_PA0, duty);
 
     s_pulse_us = clamped;
 }

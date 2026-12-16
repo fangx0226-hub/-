@@ -19,17 +19,25 @@
 #include "hal_config.h"
 
 /* =====================================================================
- * 一、camera_drv —— AL422B(U8) 帧缓存驱动
- *   数据流：场中断锁存 → 主循环(vision 层驱动)按需读出 + 同步二值化。
- *   vision 层主动拉取（向下调用合规），本层提供 FIFO 读出原语。
+ * 零、系统时钟与 10ms 节拍（逐飞库绑定）
  * ===================================================================== */
-void   camera_init(void);              /* 引脚/场中断/摄像头配置串口初始化 */
-uint8  camera_frame_locked(void);      /* 1=场中断已锁存整帧待读出 */
-void   camera_frame_ack(void);         /* 帧被消费后清锁存标志（主循环调用） */
-void   camera_fifo_rewind(void);       /* RRST+OE 时序复位读指针至帧首 */
-/* 批量行读出：RCK 时序连读 len 字节写入 row_buf（单行 188B 量级，
- * 相比逐字节接口降低 22,560 次函数调用开销；Phase 1 Review 修订项 1）。
- * row_buf 由调用方提供（188B 临时行缓冲），FIFO 数据不在本层驻留。 */
+void system_clock_init(void);          /* clock_init(SYSTEM_CLOCK_96M) */
+/* 挂接 10ms PIT tick：handler 为 scheduler_tick_isr（ISR 只置标志） */
+void system_tick_init(void (*handler)(void));
+
+/* =====================================================================
+ * 一、camera_drv —— 逐飞总钻风 MT9V034（AL422B FIFO 帧缓存）驱动
+ *   数据流：逐飞库 zf_device_mt9v03x 完成 IIC 配置 + 场中断/DMA 锁存整帧
+ *   → 主循环(vision 层)逐行读取并同步二值化写入 2.88KB 位图。
+ *   说明：官方驱动 DMA 目的缓冲 mt9v03x_image（188x120，XRAM）由逐飞库
+ *   持有；本工程不再复制第二份灰度缓冲，二值化后即释放到流式行。
+ * ===================================================================== */
+void   camera_init(void);              /* 逐飞库 mt9v03x_init（IIC+FIFO+DMA） */
+uint8  camera_frame_locked(void);      /* 1=新帧已完成待读出 */
+void   camera_frame_ack(void);         /* 帧被消费后清完成标志（主循环调用） */
+void   camera_fifo_rewind(void);       /* 复位行游标至帧首（数据已在帧缓冲） */
+/* 批量行读出：拷贝当前行 len 字节写入 row_buf，游标前进一行
+ * （单行 188B 量级；row_buf 由调用方提供，本层不驻留额外灰度行）。 */
 void   camera_fifo_read_row(uint8 *row_buf, uint16 len);
 uint32 camera_frame_id(void);          /* 已锁存帧计数（帧号一致性校验） */
 
@@ -44,9 +52,10 @@ void  motor_stop_lock(void);           /* 强制双轮 PWM=0 并锁存（停车�
 uint8 motor_pwm_all_zero(void);        /* 1=双轮当前 PWM 均为 0（IAP 前置校验） */
 
 /* =====================================================================
- * 三、encoder_drv —— 左右轮编码器
+ * 三、encoder_drv —— 左右轮编码器（PWMC 左轮 / PWMA 右轮硬件正交解码）
  *   read_clear：读取本周期增量并清零（10ms 域由调度层调用一次）。
- *   单位：脉冲计数（速度换算常数在 wheel_pi 的 param 中标定）。
+ *   单位：脉冲计数（逐飞库已四倍频右移两位，禁止再除 4；
+ *   速度换算常数在 wheel_pi 的 enc_pulse_per_cm 中标定）。
  * ===================================================================== */
 void encoder_init(void);
 void encoder_read_clear(int16 *enc_l, int16 *enc_r);
@@ -58,13 +67,13 @@ void servo_init(void);                 /* 硬件 PWM 通道初始化，输出中
 void servo_set_pulse(uint16 pulse_us); /* 写脉宽（机械限位内，servo_drv 内钳位） */
 
 /* =====================================================================
- * 五、imu_drv —— 姿态/角速度（坡道判定输入，一-6）
+ * 五、imu_drv —— IMU660RA 姿态/角速度（坡道判定输入，一-6）
  * ===================================================================== */
 void  imu_init(void);
 int16 imu_gyro_y(void);                /* Y 轴角速度原始值（定点，零漂标定后） */
 
 /* =====================================================================
- * 六、flash_param —— STC32G IAP 参数持久化（AGENTS 一-12 IAP 安全锁）
+ * 六、flash_param —— STC32G IAP/EEPROM 参数持久化（AGENTS 一-12 IAP 安全锁）
  *   前置校验（Phase 1 Review 修订项 2，放宽自 CAR_STOPPED 单态）：
  *     state != CAR_RUNNING  且  motor_pwm_all_zero() == 1
  *   → 允许开机 CAR_IDLE 加载、CAR_CONFIG/CAR_STOPPED 保存；

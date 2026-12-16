@@ -33,14 +33,19 @@
 
 /* =====================================================================
  * 二、定点整型别名（Keil C251: char=8, int=16, long=32）
- *   与逐飞库同名 typedef 重复声明同一类型，C89 合法。
+ *   Keil C251 目标编译直接复用逐飞库 zf_common_typedef.h，避免重复 typedef；
+ *   主机侧（非 __C251__）使用本文件声明，保证静态验证可移植。
  * ===================================================================== */
+#ifdef __C251__
+#include "zf_common_typedef.h"
+#else
 typedef unsigned char  uint8;
 typedef unsigned int   uint16;
 typedef unsigned long  uint32;
 typedef signed char    int8;
 typedef signed int     int16;
 typedef signed long    int32;
+#endif
 
 /* =====================================================================
  * 三、图像几何宏（逐飞总钻风 MT9V03X 原生 188x120 灰度源图 → 2.88KB/帧位图）

@@ -5,7 +5,7 @@
 
 ## 目标平台
 
-- 主控：STC32G144K246（32 位 80251 增强核，无 FPU，Keil C251 + 逐飞开源库）
+- 主控：STC32G144K246（32 位 80251 增强核，96MHz，无 FPU，Keil C251 + 逐飞开源库 V3.2.1）
 - 电机：DRV8701E 双电机差速（EN=PWM / PH=DIR，nSLEEP 由驱动板 S1 物理开关控制）
 - 转向：舵机（硬件 PWM，默认 P13/PA.0）
 - 感知：逐飞科技 总钻风 MT9V034（MT9V03X 灰度全局快门，原生 188×120，
@@ -26,15 +26,26 @@
   独立堵转），调度层收敛为 `control_10ms()` 单入口；主机侧验证 142/142 通过
   （`tests/phase3_host_check.py`），培训文档 4.4 符号约定、4.5 有效帧/单边补线、
   5.1 限幅 PID、5.3 帧龄容错、5.4 固定 10ms 调度已纳入实现
+- **Phase 4（代码骨架完成，待 Keil 编译 + 台架验证）**：
+  - 硬件引脚全部按《STC32G144K246主板V1.0.3.0原理图》/逐飞库锁定：
+    电机左轮 P7.7(EN)/P7.6(PH)、右轮 P7.5(EN)/P7.4(PH)（PWMB_CH4/CH2，10kHz）；
+    编码器左 PWMC(P4.0/P4.2)、右 PWMA(P6.0/P6.2) 硬件正交；舵机 PA.0(PWME_CH1P，50Hz)；
+    摄像头 MT9V03X(IIC PB.6/PB.7 + FIFO P3.3/P3.7/P4.1/P4.3/P7.2/P7.3/P2)； 
+    IMU660RA 硬件 SPI3(P8.7/P8.5/P8.6/CS P3.4)；KEY1=PB.2、LED=P5.2、蜂鸣器=P6.5
+  - `hal/` 改为逐飞库 API 绑定（mt9v03x / pwm / encoder / imu660ra / eeprom / gpio / pit）
+  - `hal/system_drv.c`：96MHz 时钟初始化 + TIM1 PIT 10ms tick 挂接 `scheduler_tick_isr`
+  - 摄像头采集经逐飞官方 DMA 缓冲（XRAM）逐行读出并二值化为 2.88KB 位图
 
-## 硬件待锁定项（`TODO(LOCK)` 标注，待实车原理图终版绑定）
+## 硬件待锁定项（`TODO(LOCK)` 标注，待实车台架核对）
 
-- 电机引脚组：P7.4~P7.7（主用）与 P5.0~P5.3（备用）对应 P14/P15 关系
-- 编码器 P18/P19 → MCU 具体引脚与计数外设通道
-- 舵机 PWM 通道号（P13 默认，P16/P17/P22 可切换）
-- 摄像头配置 IIC（逐飞 总钻风 MT9V034，PB.6=SCL/PB.7=SDA）逐飞库绑定与曝光参数
-- IAP 参数扇区地址、IMU/按键/拨码/蜂鸣 GPIO 引脚
-- 标定表：`half_width[120]` 半宽表、`fore_table[16]` 前瞻表（实车标定）
+- 拨码开关具体引脚分配与速度档/参数组映射（原理图 B.0~B.4 复用区）
+- 摄像头曝光/帧率/增益参数与图像方向复核
+- Flash 参数页最终分区地址确认（当前用 EEPROM 页 0，512B）
+- IMU 轴安装方向（坡道判定 Y 轴）与零漂实车记录
+- 标定表：`half_width[120]` 半宽表、`fore_table[16]` 前瞻表、`line_ref_col`、
+  `enc_pulse_per_cm`（实车标定）
+- Keil 工程需加入逐飞 STC32G144K 开源库 V3.2.1 头文件/源文件与
+  `mt9v03x_dma.LIB`（当前仓库不含第三方库文件）
 
 ## 开发硬规范
 
@@ -45,7 +56,7 @@
 
 ```
 config/       公共契约：类型/Param_t、引脚映射、参数默认值
-hal/          L1 硬件驱动抽象层（唯一碰寄存器的层）
+hal/          L1 硬件驱动抽象层（逐飞库绑定：camera/motor/encoder/servo/imu/ui/eeprom/system）
 vision/       L2 二值化层（FIFO 读出+同步二值化+ping-pong 位图）
 perception/   L3 搜线与元素层（TrackInfo 生产者，Phase 3 完成）
 control/      L4 决策控制层（10ms 固定节拍，Phase 3 完成）

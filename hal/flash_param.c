@@ -13,42 +13,54 @@
  *   （节省 ROM 512B 表；参数区 ~600B × 8bit ≈ 4800 次移位，IAP 前一次性
  *   开销可接受）。CRC 覆盖 Param_t 头部至 crc16 字段之前的全部字节。
  *
- * 逐飞库对接：STC32G IAP 经逐飞库 flash API（扇区擦/字编程/字节读）；
- *   底层三个 static 函数为绑定点，TODO(LOCK) 实车接入。
+ * 逐飞库对接：STC32G IAP 经逐飞库 zf_driver_eeprom API
+ *   （iap_init / iap_read_byte / iap_write_byte / iap_erase_page / iap_idle）。
  */
 
 #include "hal_drivers.h"
+#include "zf_driver_eeprom.h"
 #include <stddef.h>    /* offsetof（C89 标准，消除手算偏移） */
 
-/* IAP 参数扇区地址（独立扇区，避开程序区；STC32G144K246 扇区 1KB）
- * TODO(LOCK): 逐飞库 flash 分区方案实车锁定（建议末尾预留扇区） */
-#define FLASH_PARAM_SECTOR_ADDR   0x0000u
-#define FLASH_PARAM_SECTOR_SIZE   1024u
+/* IAP 参数区地址/页大小定义于 hal_config.h：
+ * FLASH_PARAM_SECTOR_ADDR / FLASH_PARAM_SECTOR_SIZE = 512B 页 */
 
 /* =====================================================================
- * 内部：IAP 底层绑定点（逐飞库 flash API，实车接入处）
- *   当前为主机可编译的语义占位；绑定后体替换为逐飞库调用。
+ * 内部：IAP 底层绑定（逐飞库 zf_driver_eeprom）：
+ *   iap_init() 使能 IAP + 设置等待时间；iap_idle() 操作后失能
+ *   （安全锁前置校验仍由 flash_guard_check 强制，跑车期间不会进入本层）
  * ===================================================================== */
 static uint8 flash_read_byte(uint32 addr)
 {
-    /* TODO(LOCK): 逐飞库 IAP 字节读（如 flash_read(addr)） */
-    (void)addr;
-    return 0xFFu;    /* 占位：返回空片值，load 将 CRC 失败回退默认 */
+    uint8 dat = 0;
+
+    iap_init();
+    dat = iap_read_byte(addr);
+    iap_idle();
+    return dat;
 }
 
 static uint8 flash_write_bytes(uint32 addr, const uint8 *buf, uint16 len)
 {
-    /* TODO(LOCK): 逐飞库 IAP 连续写（扇区内字编程） */
-    (void)addr;
-    (void)buf;
-    (void)len;
+    uint16 i = 0;
+    uint32 addr_i = addr;
+
+    if (buf == 0) {
+        return FLASH_PARAM_ERR_PROG;
+    }
+    iap_init();
+    for (i = 0; i < len; i++) {
+        iap_write_byte(addr_i, buf[i]);
+        addr_i++;
+    }
+    iap_idle();
     return FLASH_PARAM_OK;
 }
 
 static uint8 flash_erase_sector(uint32 addr)
 {
-    /* TODO(LOCK): 逐飞库 IAP 扇区擦除（擦写前解锁+擦后上锁） */
-    (void)addr;
+    iap_init();
+    iap_erase_page(addr);
+    iap_idle();
     return FLASH_PARAM_OK;
 }
 

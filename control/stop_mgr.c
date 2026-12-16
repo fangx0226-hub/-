@@ -11,7 +11,9 @@
  *   - 重新识别到线不自动起步：必须按键重新确认发车（培训 5.3.3）
  *
  * 按键约定（ui_drv 一次性键值）：
- *   KEY_START = 1 发车/故障复位确认；KEY_STOP = 2 立即停车
+ *   KEY_START = 1：停车/故障态按一下发车（显式确认）；
+ *                  运行态再按一下即停车（单键 KEY1=PB2 自锁开关语义）
+ *   KEY_STOP  = 2：独立停车键（若硬件配置）
  */
 
 #include "control.h"
@@ -70,9 +72,12 @@ void stop_mgr_10ms(int16 enc_l, int16 enc_r,
     (void)enc_l;
     (void)enc_r;
 
-    /* ---- ① 停止/故障请求优先于一切控制更新 ---- */
+    /* ---- ① 停止/故障请求优先于一切控制更新 ----
+     * 单键（KEY1=PB2）约定：停车/故障态按一下发车（显式确认）；
+     * 运行态按一下即停车（KEY_STOP=2 保留给独立停车键） */
     key = ui_key_read();
-    if (key == KEY_STOP_VALUE) {
+    if ((key == KEY_STOP_VALUE)
+        || ((key == KEY_START_VALUE) && (s_state == CAR_RUNNING))) {
         if (s_state == CAR_RUNNING) {
             s_state = CAR_STOPPED;
         }

@@ -1,17 +1,20 @@
 /**
  * @file    imu_drv.c
- * @brief   L1 姿态/角速度驱动实现（坡道判定输入）
+ * @brief   L1 姿态/角速度驱动实现（已锁定：IMU660RA，硬件 SPI3）
  * @layer   L1 hal
  *
- * 职责：为 L4/L3 提供 Y 轴角速度原始值（GND22 坡道判定的惯性确认输入，
- *   AGENTS 一-6）。零漂标定：上电停车态采集 N 次求均值作为零点偏置
- *   （GND22 AUDIT 模块四-8：MPU6050 零漂处理重做）。
+ * 硬件绑定（培训 3.6 / 原理图 V1.0.3.0 / 逐飞库默认配置）：
+ *   - 型号：IMU660RA
+ *   - 接口：SPI_3 硬件 SPI，SCLK=P8.7, MOSI=P8.5, MISO=P8.6, CS=P3.4
+ *   - 逐飞库 API：imu660ra_init() / imu660ra_get_gyro() / imu660ra_gyro_y
  *
- * 逐飞库对接：主板姿态传感器口 IIC/SPI（逐飞库 IMU API）；
- *   TODO(LOCK): 传感器型号（MPU6050 兼容/ICM 系列）与总线制式实车锁定。
+ * 零漂标定：上电停车态采集 IMU_CALIB_N 次求均值作为零点偏置
+ *   （GND22_AUDIT 模块四-8：MPU6050 零漂处理重做）。
+ * 坡道判定使用 Y 轴角速度（轴安装方向实车复核后调整读取轴）。
  */
 
 #include "hal_drivers.h"
+#include "zf_device_imu660ra.h"
 
 /* 零点标定采样数（上电停车态采集 64 次求均值 → 零点偏置） */
 #define IMU_CALIB_N         64u
@@ -23,16 +26,7 @@ static int16  s_gyro_y_raw = 0;     /* 最近一次采样的 Y 轴角速度原�
 static int16  s_gyro_y_bias = 0;    /* 零点偏置（标定均值） */
 static uint16 s_calib_cnt = 0;      /* 标定进度计数 */
 static int32  s_calib_sum = 0;      /* 标定累加和 */
-
-/* =====================================================================
- * 内部：读取传感器单次原始值
- *   TODO(LOCK): 逐飞库 IMU 读取 API 实车接入（IIC/SPI 读陀螺仪 Y 轴
- *   寄存器）；当前返回最近缓存值，语义占位不造假数据。
- * ===================================================================== */
-static int16 imu_read_raw(void)
-{
-    return s_gyro_y_raw;    /* 占位：逐飞库 API 接入后改为实时读取 */
-}
+static uint8  s_imu_ok = 0;         /* 1=IMU 初始化成功 */
 
 /* =====================================================================
  * 接口实现
@@ -43,16 +37,26 @@ void imu_init(void)
     s_gyro_y_bias = 0;
     s_calib_cnt = 0;
     s_calib_sum = 0;
+    s_imu_ok = 0;
 
-    /* 传感器总线初始化（逐飞库 IMU init：IIC/SPI 通道
-     * TODO(LOCK) 实车锁定）；零点标定在停车态由首次调用累积完成 */
+    /* 逐飞库初始化（硬件 SPI3，失败保持无效：imu_gyro_y 返回 0） */
+    if (imu660ra_init() == 0u) {
+        s_imu_ok = 1u;
+    }
 }
 
 int16 imu_gyro_y(void)
 {
     int16 raw = 0;
 
-    raw = imu_read_raw();
+    if (s_imu_ok == 0u) {
+        return 0;
+    }
+
+    /* 读取最新三轴角速度（SPI 读，主循环 10ms 域调用，非 ISR） */
+    imu660ra_get_gyro();
+    raw = imu660ra_gyro_y;
+    s_gyro_y_raw = raw;
 
     /* 零点标定阶段（停车态，未满 IMU_CALIB_N 次）：累积求均值 */
     if (s_calib_cnt < IMU_CALIB_N) {

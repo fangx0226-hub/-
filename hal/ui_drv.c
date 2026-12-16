@@ -10,11 +10,12 @@
  * 蜂鸣时序为人机固定诊断节拍（非控制热路径参数），以文件级常量表达
  *   并注明；事件语义继承 GND22：过十字 1 声 / 过障碍 2 声 / 出环 3 声。
  *
- * 逐飞库对接：GPIO 读写（zf_driver_gpio）；LED/按键/拨码/蜂鸣器引脚
- *   TODO(LOCK) 实车锁定后进 hal_config.h 宏。
+ * 逐飞库对接：GPIO 读写（zf_driver_gpio）；KEY1=PB.2、LED=P5.2、蜂鸣器=P6.5
+ *   已锁定于 hal_config.h；拨码开关引脚待台架核对（TODO(LOCK)）。
  */
 
 #include "hal_drivers.h"
+#include "zf_driver_gpio.h"
 
 /* 蜂鸣时序（人机固定诊断节拍，非控制参数）：响 100ms / 停 100ms */
 #define BEEP_ON_TICK    10u
@@ -38,30 +39,53 @@ static uint8  s_key_output = 0;     /* 待读取的一次性键值（读后清�
 static uint8  s_led_mask = 0;       /* LED 状态位图缓存 */
 
 /* =====================================================================
- * 内部：蜂鸣器/按键/拨码 GPIO 读写（逐飞库绑定点）
+ * 内部：蜂鸣器/按键/LED/拨码 GPIO 读写（逐飞库绑定）
+ *   引脚依据 hal_config.h 已锁定项 + 原理图 V1.0.3.0
  * ===================================================================== */
 static void buzzer_write(uint8 on)
 {
-    /* TODO(LOCK): 逐飞库 gpio 写（蜂鸣器引脚宏，实车锁定后进 hal_config） */
-    (void)on;
+    uint8 level = 0u;
+
+    if (UI_BEEP_ACTIVE_HIGH != 0) {
+        level = (uint8)((on != 0u) ? 1u : 0u);
+    } else {
+        level = (uint8)((on != 0u) ? 0u : 1u);
+    }
+    gpio_set_level(IO_P65, level);
 }
 
 static uint8 key_sample(void)
 {
-    /* TODO(LOCK): 逐飞库 gpio 读（按键引脚组，实车锁定后进 hal_config） */
-    return 0;       /* 占位：无键 */
+    uint8 raw = 0u;
+    uint8 pressed = 0u;
+
+    /* KEY1 = PB.2，低有效（培训 3.1）：按下读到 0 */
+    raw = gpio_get_level(IO_PB2);
+    if (raw == 0u) {
+        pressed = 1u;       /* bit0 = KEY1 */
+    }
+    return pressed;
 }
 
 static void led_write(uint8 mask)
 {
-    /* TODO(LOCK): 逐飞库 gpio 写（LED 引脚组，实车锁定后进 hal_config） */
-    (void)mask;
+    uint8 on = 0u;
+
+    if ((mask & 0x01u) != 0u) {
+        on = 1u;
+    }
+    if (UI_LED_ACTIVE_LOW != 0) {
+        gpio_set_level(IO_P52, (uint8)((on != 0u) ? 0u : 1u));
+    } else {
+        gpio_set_level(IO_P52, on);
+    }
 }
 
 static uint8 switch_sample(void)
 {
-    /* TODO(LOCK): 逐飞库 gpio 读（8 位拨码引脚组，实车锁定后进 hal_config） */
-    return 0;       /* 占位：全 0 档 */
+    /* TODO(LOCK): 拨码开关具体引脚（原理图 B.0~B.4 复用区）待台架核对；
+     * 确认前返回 0 档，不影响安全锁与默认参数运行 */
+    return 0u;
 }
 
 /* =====================================================================
@@ -69,6 +93,12 @@ static uint8 switch_sample(void)
  * ===================================================================== */
 void ui_init(void)
 {
+    /* GPIO 初始化：KEY1=PB.2 上拉输入；LED=P5.2 推挽输出；
+     * 蜂鸣器=P6.5 推挽输出初始静默 */
+    gpio_init(IO_PB2, GPI, 1u, GPI_PULL_UP);
+    gpio_init(IO_P52, GPO, 1u, GPO_PUSH_PULL);
+    gpio_init(IO_P65, GPO, 0u, GPO_PUSH_PULL);
+
     s_beep_remain = 0;
     s_beep_tick = 0;
     s_beep_on = 0;
