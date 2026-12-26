@@ -43,7 +43,8 @@ uint32 camera_frame_id(void);          /* 已锁存帧计数（帧号一致性�
 
 /* =====================================================================
  * 二、motor_drv —— DRV8701E 双电机驱动（EN=PWM, PH=DIR）
- *   nSLEEP 由驱动板 S1 物理开关控制，MCU 无权操作 → 停车安全锁为软件义务。
+ *   主板 H19 主用口（P7.4~P7.7）经驱动板 SN74HC125 缓冲后接 DRV8701E；
+ *   nSLEEP 由驱动板 SW1 物理开关控制，MCU 无权操作 → 停车安全锁为软件义务。
  *   换向保护：方向切换前先输出若干周期 PWM=0（防直通冲击）。
  * ===================================================================== */
 void  motor_init(void);                /* PWM/DIR 引脚初始化，初始即锁定 PWM=0 */
@@ -96,7 +97,7 @@ void   ui_10ms(void);                 /* 10ms 非阻塞节拍：蜂鸣计时+按
                                            scheduler 每 10ms 无条件调用） */
 void   ui_buzzer_beep(uint8 times);    /* 事件提示（过十字 1/障碍 2/出环 3，非阻塞） */
 void   ui_led_set(uint8 mask);         /* LED 状态位图 */
-uint8  ui_switch_read(void);           /* 8 位拨码开关（模式/速度档选择） */
-uint8  ui_key_read(void);              /* 消抖后的稳定键值（0=无键） */
+uint8  ui_switch_read(void);           /* 2 位拨码 SW1（bit0=PB.0, bit1=PB.1，1=合上） */
+uint8  ui_key_read(void);              /* 消抖后键值位图：bit0~3=KEY1~KEY4 */
 
 #endif /* HAL_DRIVERS_H */

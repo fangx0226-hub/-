@@ -3,17 +3,19 @@
  * @brief   L1 DRV8701E 双电机驱动实现（EN=PWM 占空比，PH=DIR 方向）
  * @layer   L1 hal
  *
- * 硬件绑定（已锁定，培训 3.3 / 原理图 V1.0.3.0）：
+ * 硬件绑定（已锁定，培训 3.3 / 2026-12-25 主板 H19 + DRV8701 双驱板）：
  *   - 左轮：EN_1 = PWMB_CH4_P77（P7.7），PH_1 = IO_P76（P7.6）
  *   - 右轮：EN_2 = PWMB_CH2_P75（P7.5），PH_2 = IO_P74（P7.4）
+ *   - 主板 H19 与驱动板 P1 一一对应；驱动板 U4 SN74HC125 缓冲后接
+ *     DRV8701E 的 EN/PH（P1.1=PH_L, P1.2=PH_R, P1.5=EN_L, P1.6=EN_R）
  *   - PWM 频率 10kHz，占空比满量程 10000（逐飞库 PWM_DUTY_MAX）
  *   - 方向约定：正占空比=前进 → PH=0；负占空比=倒转 → PH=1
  *     （培训 3.3：LAB_REVERSE=0 时方向脚低）
  *
  * 安全设计（AGENTS 一-13）：
- *   nSLEEP 由驱动板 S1 物理开关控制（MCU 无权操作）→ 停车锁纯软件义务：
- *   未发车/停车态 motor_stop_lock() 强制 PWM=0；IAP 校验用
- *   motor_pwm_all_zero() 查询。
+ *   nSLEEP 由驱动板 SW1 物理开关控制（接 3.3V LDO，MCU 无权操作）→
+ *   停车锁纯软件义务：未发车/停车态 motor_stop_lock() 强制 PWM=0；
+ *   IAP 校验用 motor_pwm_all_zero() 查询。
  * 换向保护：方向切换时插入 1 个控制周期 0 占空比软停，防直通冲击。
  */
 

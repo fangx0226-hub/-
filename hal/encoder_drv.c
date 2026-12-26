@@ -3,10 +3,10 @@
  * @brief   L1 编码器驱动实现（逐飞 STC32G144K 硬件正交解码）
  * @layer   L1 hal
  *
- * 硬件绑定（已锁定，培训 3.4 / 原理图 V1.0.3.0）：
- *   - 左轮：PWMC_ENCODER，A/B 相 = P4.0 / P4.2
+ * 硬件绑定（已锁定，培训 3.4 / 2026-12-25 主板 H15/H16）：
+ *   - 左轮：PWMC_ENCODER，A/B 相 = P4.0 / P4.2（H15：4=P4.0, 3=P4.2）
  *     （PWMC_ENCODER_CH1P_P40 / PWMC_ENCODER_CH2P_P42）
- *   - 右轮：PWMA_ENCODER，A/B 相 = P6.0 / P6.2
+ *   - 右轮：PWMA_ENCODER，A/B 相 = P6.0 / P6.2（H16：4=P6.0, 3=P6.2）
  *     （PWMA_ENCODER_CH1P_P60 / PWMA_ENCODER_CH2P_P62）
  *   - 逐飞库正交读取已做四倍频右移两位（encoder_get_count 返回 /4 后计数），
  *     禁止再次除 4；右轮计数取反（培训 3.4 实测方向约定）。

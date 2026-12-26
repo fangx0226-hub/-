@@ -3,9 +3,10 @@
  * @brief   L1 姿态/角速度驱动实现（已锁定：IMU660RA，硬件 SPI3）
  * @layer   L1 hal
  *
- * 硬件绑定（培训 3.6 / 原理图 V1.0.3.0 / 逐飞库默认配置）：
+ * 硬件绑定（培训 3.6 / 2026-12-25 主板 U13 模块座 / 逐飞库默认配置）：
  *   - 型号：IMU660RA
  *   - 接口：SPI_3 硬件 SPI，SCLK=P8.7, MOSI=P8.5, MISO=P8.6, CS=P3.4
+ *     （U13：1=3V3, 2=GND, 3=P8.7, 4=P8.5, 5=P8.6, 6=P3.4）
  *   - 逐飞库 API：imu660ra_init() / imu660ra_get_gyro() / imu660ra_gyro_y
  *
  * 零漂标定：上电停车态采集 IMU_CALIB_N 次求均值作为零点偏置

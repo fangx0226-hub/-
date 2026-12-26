@@ -6,8 +6,9 @@
 ## 目标平台
 
 - 主控：STC32G144K246（32 位 80251 增强核，96MHz，无 FPU，Keil C251 + 逐飞开源库 V3.2.1）
-- 电机：DRV8701E 双电机差速（EN=PWM / PH=DIR，nSLEEP 由驱动板 S1 物理开关控制）
-- 转向：舵机（硬件 PWM，默认 P13/PA.0）
+- 电机：DRV8701E 双电机差速（EN=PWM / PH=DIR，经驱动板 SN74HC125 缓冲；
+  nSLEEP 由驱动板 SW1 物理开关控制）
+- 转向：舵机（硬件 PWM，PA.0 = PWME_CH1P，主板 H14 接口）
 - 感知：逐飞科技 总钻风 MT9V034（MT9V03X 灰度全局快门，原生 188×120，
   IIC 配置 PB.6/PB.7）+ AL422B(U8) FIFO 帧缓存
 
@@ -27,18 +28,25 @@
   （`tests/phase3_host_check.py`），培训文档 4.4 符号约定、4.5 有效帧/单边补线、
   5.1 限幅 PID、5.3 帧龄容错、5.4 固定 10ms 调度已纳入实现
 - **Phase 4（代码骨架完成，待 Keil 编译 + 台架验证）**：
-  - 硬件引脚全部按《STC32G144K246主板V1.0.3.0原理图》/逐飞库锁定：
-    电机左轮 P7.7(EN)/P7.6(PH)、右轮 P7.5(EN)/P7.4(PH)（PWMB_CH4/CH2，10kHz）；
-    编码器左 PWMC(P4.0/P4.2)、右 PWMA(P6.0/P6.2) 硬件正交；舵机 PA.0(PWME_CH1P，50Hz)；
-    摄像头 MT9V03X(IIC PB.6/PB.7 + FIFO P3.3/P3.7/P4.1/P4.3/P7.2/P7.3/P2)； 
-    IMU660RA 硬件 SPI3(P8.7/P8.5/P8.6/CS P3.4)；KEY1=PB.2、LED=P5.2、蜂鸣器=P6.5
+  - 硬件引脚按 2026-12-25《四轮摄像头+驱动》主板/核心板/DRV8701 双驱板网表锁定：
+    电机主板 H19 主用口：左轮 P7.7(EN)/P7.6(PH)、右轮 P7.5(EN)/P7.4(PH)
+    （PWMB_CH4/CH2，10kHz）；备用口 H20 为 P5.3(EN_L)/P5.2(PH_L)/P5.1(EN_R)/P5.0(PH_R)，
+    但 P5.2 复用核心板 LED2；
+    编码器 H15 左 PWMC(P4.0/P4.2)、H16 右 PWMA(P6.0/P6.2) 硬件正交；
+    舵机 H14=PA.0(PWME_CH1P，50Hz；H13/H12/H11=PA.2/PA.4/PA.6)；
+    摄像头 J1 2x8：MT9V03X(IIC PB.6/PB.7、VSY P3.3、PCLK→U2.WCK) +
+    AL422B(U2) FIFO（P2 数据口、RCK P3.7、RRST P4.3、OE P7.2、WRST P7.3、
+    P4.1 经 U3 NAND 与 HREF 合成 WE）；
+    IMU660RA U13 模块座硬件 SPI3(P8.7/P8.5/P8.6/CS P3.4)；
+    KEY1=PB.2、KEY2=PB.3、KEY3=PB.4、KEY4=P3.2；拨码 SW1=PB.0/PB.1；
+    LED=P5.2（核心板 LED2，低有效）、蜂鸣器=P6.5（NPN 驱动，高有效）
   - `hal/` 改为逐飞库 API 绑定（mt9v03x / pwm / encoder / imu660ra / eeprom / gpio / pit）
   - `hal/system_drv.c`：96MHz 时钟初始化 + TIM1 PIT 10ms tick 挂接 `scheduler_tick_isr`
   - 摄像头采集经逐飞官方 DMA 缓冲（XRAM）逐行读出并二值化为 2.88KB 位图
 
 ## 硬件待锁定项（`TODO(LOCK)` 标注，待实车台架核对）
 
-- 拨码开关具体引脚分配与速度档/参数组映射（原理图 B.0~B.4 复用区）
+- 拨码开关 SW1（PB.0/PB.1 两位已锁定）到速度档/参数组的映射待标定
 - 摄像头曝光/帧率/增益参数与图像方向复核
 - Flash 参数页最终分区地址确认（当前用 EEPROM 页 0，512B）
 - IMU 轴安装方向（坡道判定 Y 轴）与零漂实车记录
@@ -46,6 +54,9 @@
   `enc_pulse_per_cm`（实车标定）
 - Keil 工程需加入逐飞 STC32G144K 开源库 V3.2.1 头文件/源文件与
   `mt9v03x_dma.LIB`（当前仓库不含第三方库文件）
+- 硬件复核：2026-12-25 驱动板网表中右路 DRV8701E(U2) 的 DVDD 引脚悬空，
+  仅左路 U1 的 DVDD 接 C14 与 SN74HC125 电源；按数据手册 DVDD 需 1uF 退耦，
+  建议台架前确认原理图/补焊，必要时与老师核对
 
 ## 开发硬规范
 

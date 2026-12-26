@@ -7,8 +7,9 @@
  *   - 型号：逐飞科技 总钻风 MT9V034（MT9V03X 灰度，原生 188x120）
  *   - 配置：IIC（SCL=PB.6 / SDA=PB.7）由逐飞库 mt9v03x_sccb_init 完成
  *   - 采集：逐飞库 zf_device_mt9v03x + mt9v03x_dma.LIB 完成场中断/FIFO/
- *     DMA 整帧采集，FIFO 引脚与 hal_config.h 完全一致
- *     （VSY=P3.3, RCK=P3.7, WE=P4.1, WRST=P7.3, OE=P7.2, RRST=P4.3, D=P2.0~7）
+ *     DMA 整帧采集，FIFO 引脚与 hal_config.h 完全一致（2026-12-25 主板）：
+ *     VSY=P3.3(J1.5), RCK=P3.7(U2.20), WE=P4.1(经 U3 NAND 与 HREF 合成),
+ *     WRST=P7.3(U2.8), OE=P7.2(U2.22), RRST=P4.3(U2.21), D=P2.0~7(U2.DO)
  *   - 帧缓冲：mt9v03x_image[120][188] 位于 XRAM（STC32G144K246 XRAM 128KB，
  *     逐飞官方驱动固有约束）；本工程 vision 层在该帧完成后立即逐行读取并
  *     二值化为 2.88KB 位图，不再复制第二份灰度缓冲。
