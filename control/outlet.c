@@ -166,6 +166,7 @@ void outlet_publish(const OutletIn_t *in, int16 duty_l, int16 duty_r,
     s_hb++;
     s_lease_armed = 1u;
 
+#if (TEST_MODE_POWERED != 0)
     if ((allow == 0u) || (wheel_pi_stall_any() != 0u) || (s_wdog_trip != 0u)) {
         if (wheel_pi_stall_any() != 0u) {
             stop_mgr_force_fault((uint8)STOP_REASON_STALL);
@@ -183,7 +184,7 @@ void outlet_publish(const OutletIn_t *in, int16 duty_l, int16 duty_r,
         s_prev_duty_r = 0;
         wheel_pi_reset();
     } else {
-        motor_unlock();     /* 全工程唯一解锁点 */
+        motor_unlock();     /* 全工程唯一解锁点（仅动力模式编译生成） */
         if (maxd < 0) {
             maxd = 0;
         }
@@ -216,6 +217,28 @@ void outlet_publish(const OutletIn_t *in, int16 duty_l, int16 duty_r,
         s_prev_duty_l = (int16)dl;
         s_prev_duty_r = (int16)dr;
     }
+#else
+    /* 非动力模式（CAMERA/OBSERVE/ENCODER/SERVO）：编译期彻底移除
+     * motor_unlock/motor_set 路径，每周期强制停车锁零，仅保留安全零输出。
+     * 不在此处 wheel_pi_reset()：RUNNING 观察时保留 PI 测量/假设输出供日志，
+     * 非运行态的积分清零由 control_10ms 非运行分支负责；堵转判定已在
+     * wheel_pi.c 按 TEST_MODE_POWERED 编译期禁用。 */
+    (void)allow;
+    (void)maxd;
+    (void)smin;
+    (void)smax;
+    if (s_wdog_trip != 0u) {
+        stop_mgr_force_fault((uint8)STOP_REASON_OUTLET_WDOG);
+    }
+    motor_stop_lock();
+    servo_set_pulse(center);
+    flags = OUTLET_CLAMP_ZERO;
+    dl = 0;
+    dr = 0;
+    servo = center;
+    s_prev_duty_l = 0;
+    s_prev_duty_r = 0;
+#endif
 
     if (out != 0) {
         out->base_pub = s_pub_base;
@@ -239,6 +262,26 @@ void outlet_force_zero(void)
     servo_set_pulse(g_param.servo_center_us);
     /* 注意：不得清除 s_wdog_trip */
 }
+
+#if (TEST_MODE == TEST_MODE_SERVO)
+void outlet_servo_test(uint16 pulse_us)
+{
+    uint16 servo = pulse_us;
+    CarState_e st = stop_mgr_state();
+
+    /* 仅 IDLE/CONFIG 允许扫掠；RUNNING/STOPPED/FAULT 由 control 维持中位 */
+    if ((st != CAR_IDLE) && (st != CAR_CONFIG)) {
+        return;
+    }
+    if (servo < g_param.servo_min_us) {
+        servo = g_param.servo_min_us;
+    }
+    if (servo > g_param.servo_max_us) {
+        servo = g_param.servo_max_us;
+    }
+    servo_set_pulse(servo);
+}
+#endif
 
 void outlet_watchdog_isr(void)
 {

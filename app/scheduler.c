@@ -27,6 +27,8 @@
 #include "perception.h"
 #include "control.h"
 #include "outlet.h"
+#include "blackbox.h"
+#include "test_modes.h"
 
 /* =====================================================================
  * 内部状态
@@ -36,6 +38,14 @@ static volatile uint32 s_hw_tick = 0u;       /* 硬件 10ms tick（ISR 递增）
 static volatile uint32 s_missed_tick = 0u;   /* 被合并/丢失的 tick 计数 */
 static uint32 s_last_service_tick = 0u;      /* 上次控制域服务时的硬件 tick */
 static uint8  s_service_inited = 0u;         /* 首次服务标志 */
+
+#if (DBG_LOG_EN != 0)
+/* 黑匣子转储出口：接 HAL 调试串口；TODO(LOCK) 期间 debug_uart 返回 0（反压） */
+static uint8 scheduler_log_tx_sink(const uint8 *data, uint16 len)
+{
+    return debug_uart_send_bytes(data, len);
+}
+#endif
 
 /* =====================================================================
  * ISR 入口：挂接于 10ms 硬件定时器中断向量（逐飞库 PIT TIM1）
@@ -64,8 +74,19 @@ static void scheduler_control_10ms(uint32 now_tick)
     /* 停车安全锁 + 完整控制链（control_10ms 内部编排，消费最新 TrackInfo） */
     control_10ms(perception_track(), now_tick);
 
+    /* 测试模式周期钩子（非 SERVO 模式为空操作；SERVO 仅写舵机） */
+    test_modes_10ms(now_tick);
+
     /* 帧龄维护：使用同一硬件 tick 基准的无符号差值 */
     perception_10ms(control_now_tick());
+
+#if (DBG_LOG_EN != 0)
+    /* 停稳态分步转储：仅 CAR_STOPPED/CAR_FAULT 且双轮 PWM=0 时每 tick 一步 */
+    if (((stop_mgr_state() == CAR_STOPPED) || (stop_mgr_state() == CAR_FAULT))
+        && (motor_pwm_all_zero() != 0u)) {
+        (void)log_dump_step();
+    }
+#endif
 }
 
 /* =====================================================================
@@ -117,6 +138,15 @@ void scheduler_init(void)
     vision_init();
     perception_init();
     control_reset();                    /* 发车前全模块复位 */
+
+    /* ③-b 黑匣子初始化与启动事件（参数加载结果/版本/测试模式） */
+#if (DBG_LOG_EN != 0)
+    log_init();
+    log_set_tx_sink(scheduler_log_tx_sink);
+    log_event(LOG_EVT_BOOT, (uint8)TEST_MODE, (uint16)FW_VERSION_CODE);
+    log_event(LOG_EVT_PARAM, flash_ret, g_param.crc16);
+#endif
+    test_modes_init();
 
     /* ④ 10ms tick 启动：PIT TIM1 → scheduler_tick_isr（仅置标志 + 计数） */
     s_tick_flag = 0u;

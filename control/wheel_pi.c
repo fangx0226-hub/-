@@ -18,6 +18,7 @@
 
 #include "control.h"
 #include "control_internal.h"
+#include "hal_config.h"
 
 /* 单位换算：10ms tick 内脉冲 → cm/s（cm/s = 脉冲 * 100 / 脉冲每 cm） */
 #define TICK_PER_SEC_X100   100
@@ -175,7 +176,14 @@ void wheel_pi_10ms(int16 tgt_l_cm_s, int16 tgt_r_cm_s,
         s_arm_start_tick = now_tick;
     }
     run_ticks = (uint32)(now_tick - s_arm_start_tick);
+    /* 非动力模式（CAMERA/OBSERVE/ENCODER/SERVO）电机恒锁零，禁用堵转判定，
+     * 避免锁定电机被误判为堵转；PI 仍可计算假设输出供观察。 */
+#if (TEST_MODE_POWERED != 0)
     stall_enabled = (run_ticks >= (uint32)g_param.stall_enable_tick) ? 1u : 0u;
+#else
+    stall_enabled = 0u;
+    (void)run_ticks;
+#endif
 
     /* 编码器反馈 → 实测速度（cm/s） */
     s_meas_l = enc_to_cm_s(enc_l, g_param.enc_pulse_per_cm);

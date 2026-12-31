@@ -24,6 +24,9 @@
 void system_clock_init(void);          /* clock_init(SYSTEM_CLOCK_96M) */
 /* 挂接 10ms PIT tick：handler 为 scheduler_tick_isr（ISR 只置标志） */
 void system_tick_init(void (*handler)(void));
+/* 调试串口发送（黑匣子转储用）：1=已消费可继续下一帧，0=未发送（反压重试）。
+ * TODO(LOCK): 调试串口引脚/波特率未锁定；当前空实现返回 0，锁定后接非阻塞 UART。 */
+uint8 debug_uart_send_bytes(const uint8 *data, uint16 len);
 
 /* =====================================================================
  * 一、camera_drv —— 逐飞总钻风 MT9V034（AL422B FIFO 帧缓存）驱动
@@ -49,7 +52,9 @@ uint32 camera_frame_id(void);          /* 已锁存帧计数（帧号一致性�
  * ===================================================================== */
 void  motor_init(void);                /* PWM/DIR 引脚初始化，初始即锁定 PWM=0 */
 void  motor_set(int16 l_duty, int16 r_duty); /* 正=前进 负=倒转；内部分解 EN/PH */
-void  motor_unlock(void);              /* 解除停车锁（仅允许 control/outlet.c 调用） */
+#if (TEST_MODE_POWERED != 0)
+void  motor_unlock(void);              /* 解除停车锁（仅动力模式生成，仅 outlet.c 调用） */
+#endif
 void  motor_stop_lock(void);           /* 强制双轮 PWM=0 并锁存（停车安全锁） */
 void  motor_emergency_zero(void);      /* ISR 安全：直接写寄存器清零 PWM 占空比 */
 uint8 motor_pwm_all_zero(void);        /* 1=双轮当前 PWM 均为 0（IAP 前置校验） */

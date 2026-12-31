@@ -23,6 +23,7 @@
 #include "control_internal.h"
 #include "guard.h"
 #include "outlet.h"
+#include "blackbox.h"
 #include "hal_drivers.h"
 
 #define KEY_START_VALUE   1u
@@ -107,6 +108,9 @@ void stop_mgr_10ms(int16 enc_l, int16 enc_r,
     /* ---- ① 故障态：仅 KEY3 显式复位到 IDLE，KEY1 禁止直接发车 ---- */
     if (s_state == CAR_FAULT) {
         if (key == KEY_RESET_VALUE) {
+#if (DBG_LOG_EN != 0)
+            log_event(LOG_EVT_KEY_RESET, 0u, 0u);
+#endif
             s_state = CAR_IDLE;
             s_stop_reason = (uint8)STOP_REASON_NONE;
             guard_clear_fault();

@@ -11,6 +11,7 @@
 #define OUTLET_H
 
 #include "app_types.h"
+#include "hal_config.h"
 
 /* 出口钳位标志位（写入日志 flags） */
 #define OUTLET_CLAMP_ZERO    0x01u   /* allow=0/故障/看门狗，强制零 */
@@ -45,6 +46,9 @@ uint8 outlet_targets(const OutletIn_t *in, int16 *tgt_l, int16 *tgt_r);
 void outlet_publish(const OutletIn_t *in, int16 duty_l, int16 duty_r,
                     uint32 now_tick, OutletOut_t *out);
 void outlet_force_zero(void);   /* 停车态强制零输出，不解除看门狗故障锁存 */
+#if (TEST_MODE == TEST_MODE_SERVO)
+void outlet_servo_test(uint16 pulse_us); /* 仅 SERVO 测试模式：限幅后写舵机，永不解锁电机 */
+#endif
 void outlet_watchdog_isr(void); /* 10ms 定时器 ISR 内调用 */
 uint8 outlet_watchdog_tripped(void);
 void outlet_clear_fault(void);  /* 仅显式复位（KEY3）路径调用 */

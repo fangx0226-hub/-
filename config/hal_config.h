@@ -1,6 +1,7 @@
 /**
  * @file    hal_config.h
- * @brief   硬件引脚映射与选型开关（唯一硬件配置入口，L1 hal 专属消费）
+ * @brief   硬件引脚映射与编译开关（config 层；引脚宏仅 L1 hal 使用，
+ *          TEST_MODE_*/DBG_LOG_EN 等编译开关供各层条件编译读取）
  * @layer   config
  *
  * 依据：
@@ -39,6 +40,51 @@
 /* 调试功能编译开关（AGENTS 二-13：量产编译为空，禁止量产阻塞） */
 #define DBG_UART_IMG_EN 0       /* 串口传图（1.7s/帧级阻塞，仅调试编译允许） */
 #define DBG_OLED_EN     0       /* OLED 显示/刷屏 */
+
+/* =====================================================================
+ * 一-b、黑匣子日志编译开关（P1）：
+ *   DBG_LOG_EN=0：全部日志调用编译为空（不含环缓冲/记录函数）；
+ *   LOG_RING_N：36B 样本环深度，默认 256（≈2.56s@10ms），RAM 紧张可改 128；
+ *   LOG_EVENT_N：8B 事件环深度（2 的幂，默认 32）。
+ *   支持 Keil 预处理器 -D 覆盖（量产关闭日志可在工程选项定义 DBG_LOG_EN=0）。 */
+#ifndef DBG_LOG_EN
+#define DBG_LOG_EN      1u
+#endif
+#ifndef LOG_RING_N
+#define LOG_RING_N      256u
+#endif
+#ifndef LOG_EVENT_N
+#define LOG_EVENT_N     32u
+#endif
+
+/* 编译期测试模式（P1，见 app/test_modes.c）：
+ *   非动力模式（CAMERA/OBSERVE/ENCODER/SERVO）在编译期彻底移除电机解锁
+ *   与 motor_set 调用路径；BENCH/TRACK_LOW/RUN 才允许动力输出。
+ *   默认选取最安全的 CAMERA（板子未焊/未台架前禁止默认带动力）。 */
+#define TEST_MODE_NONE      0
+#define TEST_MODE_CAMERA    1   /* 仅相机 + 二值化 + 帧率/阈值自检，无动力 */
+#define TEST_MODE_OBSERVE   2   /* 完整感知/决策观察，出口强制零 */
+#define TEST_MODE_ENCODER   3   /* 手推/手转编码器自检与脉冲/厘米标定 */
+#define TEST_MODE_SERVO     4   /* 仅舵机扫掠，双电机锁零 */
+#define TEST_MODE_BENCH     5   /* 架空双电机方向/阶跃/PI 测试 */
+#define TEST_MODE_TRACK_LOW 6   /* 完整巡线，低速上限 */
+#define TEST_MODE_RUN       7   /* 正常比赛 */
+
+#ifndef TEST_MODE
+#define TEST_MODE           TEST_MODE_CAMERA
+#endif
+
+#if (TEST_MODE < TEST_MODE_CAMERA) || (TEST_MODE > TEST_MODE_RUN)
+#error "TEST_MODE invalid"
+#endif
+
+#if (TEST_MODE == TEST_MODE_BENCH) \
+    || (TEST_MODE == TEST_MODE_TRACK_LOW) \
+    || (TEST_MODE == TEST_MODE_RUN)
+#define TEST_MODE_POWERED   1
+#else
+#define TEST_MODE_POWERED   0
+#endif
 
 /* =====================================================================
  * 二、AL422B(U8) FIFO 帧缓存引脚（主板，与逐飞库 FIFO_*_PIN 一致）

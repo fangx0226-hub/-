@@ -43,6 +43,17 @@
   - `hal/` 改为逐飞库 API 绑定（mt9v03x / pwm / encoder / imu660ra / eeprom / gpio / pit）
   - `hal/system_drv.c`：96MHz 时钟初始化 + TIM1 PIT 10ms tick 挂接 `scheduler_tick_isr`
   - 摄像头采集经逐飞官方 DMA 缓冲（XRAM）逐行读出并二值化为 2.88KB 位图
+- **P0 安全修复（完成，提交 `413ea26`）**：唯一出口 `outlet`、保护层 `guard`、
+  硬件 tick 时间基准、电机解锁/ISR 急停、上电按键释放锁存、故障 KEY3 复位、
+  参数版本/尺寸校验；主机侧验证 `tests/phase4_safety_check.py` 通过
+- **P1 纯软件骨架（工作区，主机侧验证；未 Keil 编译/未台架）**：
+  - `config/version.h` 固件版本/BUILD_ID/PARAM_VERSION；
+  - `control/blackbox.c/.h` 黑匣子（`DBG_LOG_EN` 隔离、36B 样本环 + 8B 事件环、
+    冻结与停稳态分步转储）；
+  - `app/test_modes.c/.h` 与 `TEST_MODE_*` 编译期开关（默认 `TEST_MODE_CAMERA`；
+    非动力模式编译期无电机解锁路径）；
+  - `tools/review_log.py` 日志复盘与合成日志自测（违规样本返回非零）；
+  - 新增 `tests/phase5_p1_software_check.py`
 
 ## 硬件待锁定项（`TODO(LOCK)` 标注，待实车台架核对）
 
@@ -75,6 +86,9 @@ app/          调度层（10ms 控制域/帧域双域解耦）
 tests/        主机侧算法验证（Phase 2: Otsu/CRC16/位打包；Phase 3: 搜线/控制/状态机）
 ```
 
-运行主机侧验证：
+运行主机侧验证（全部为电脑侧静态/模型验证，不代表 Keil 编译或实车结果）：
 - `python tests/phase2_host_check.py`
 - `python tests/phase3_host_check.py`
+- `python tests/phase4_safety_check.py`
+- `python tests/phase5_p1_software_check.py`
+- `python tools/review_log.py --selftest`

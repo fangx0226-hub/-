@@ -17,6 +17,8 @@
 #ifndef APP_TYPES_H
 #define APP_TYPES_H
 
+#include "version.h"
+
 /* =====================================================================
  * 一、Keil C251 存储修饰封装
  *   xdata：外部 RAM（帧位图、Param_t、历史路型队列等大对象）
@@ -40,11 +42,11 @@
 #include "zf_common_typedef.h"
 #else
 typedef unsigned char  uint8;
-typedef unsigned int   uint16;
-typedef unsigned long  uint32;
+typedef unsigned short uint16;
+typedef unsigned int   uint32;
 typedef signed char    int8;
-typedef signed int     int16;
-typedef signed long    int32;
+typedef signed short   int16;
+typedef signed int     int32;
 #endif
 
 /* =====================================================================
@@ -157,7 +159,7 @@ typedef struct {
  *   距离阈值单位 cm；时间阈值单位 10ms tick（AGENTS 二-12）。
  * ===================================================================== */
 #define PARAM_MAGIC   0x5A33u    /* flash 参数区魔数 */
-#define PARAM_VERSION 2u         /* 参数布局版本（字段/含义变更时递增） */
+/* PARAM_VERSION 定义于 config/version.h（与固件版本/BUILD_ID 同源） */
 #define FORE_TABLE_N  16         /* 速度→前瞻预查表项数 */
 #define SPD_LVL_N     9          /* 速度档位表项数 */
 

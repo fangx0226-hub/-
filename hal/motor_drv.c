@@ -121,11 +121,14 @@ void motor_set(int16 l_duty, int16 r_duty)
     motor_out_single(&s_dir_r, rd, PWMB_CH2_P75, IO_P74);
 }
 
+#if (TEST_MODE_POWERED != 0)
 void motor_unlock(void)
 {
-    /* 仅允许 control/outlet.c 在允许动力且无故障时调用；其余场景保持锁存 */
+    /* 仅允许 control/outlet.c 在允许动力且无故障时调用；其余场景保持锁存。
+     * 非动力测试模式（CAMERA/OBSERVE/ENCODER/SERVO）编译期不生成解锁函数。 */
     s_lock = 0u;
 }
+#endif
 
 void motor_stop_lock(void)
 {
