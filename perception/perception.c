@@ -21,10 +21,10 @@
 static XDATA TrackInfo_t s_track;      /* 对上层只读发布 */
 PerceptionCtx_t g_pctx;
 
-/* 帧龄检测（10ms 域）：连续无新帧 tick 计数 */
-static uint32 s_age_frame_id = 0;
-static uint16 s_age_ticks = 0;
-static uint8  s_age_inited = 0;
+/* 帧龄检测（10ms 域）：基于硬件 tick 的无符号差值 */
+static uint32 s_age_frame_id = 0u;
+static uint32 s_age_last_tick = 0u;
+static uint8  s_age_inited = 0u;
 
 /* =====================================================================
  * 内部小工具
@@ -159,7 +159,7 @@ void perception_init(void)
 
     track_clear();
     s_age_frame_id = 0u;
-    s_age_ticks = 0u;
+    s_age_last_tick = 0u;
     s_age_inited = 0u;
 
     findline_reset();
@@ -181,7 +181,7 @@ void perception_reset(void)
 
     track_clear();
     s_age_frame_id = 0u;
-    s_age_ticks = 0u;
+    s_age_last_tick = 0u;
     s_age_inited = 0u;
 
     findline_reset();
@@ -200,27 +200,26 @@ void perception_input_imu(int16 gyro_y)
 void perception_10ms(uint32 sys_tick_10ms)
 {
     uint32 fid = s_track.frame_id;
+    uint32 age = 0u;
 
     if (s_age_inited == 0u) {
         s_age_inited = 1u;
         s_age_frame_id = fid;
-        s_age_ticks = 0u;
+        s_age_last_tick = sys_tick_10ms;
         return;
     }
     if (fid != s_age_frame_id) {
         /* 新帧已到：帧龄清零 */
         s_age_frame_id = fid;
-        s_age_ticks = 0u;
+        s_age_last_tick = sys_tick_10ms;
         s_track.img_stale = 0u;
         return;
     }
-    if (s_age_ticks < 65535u) {
-        s_age_ticks++;
-    }
-    if (s_age_ticks >= (uint16)g_param.stale_max_tick) {
+    /* 无符号差值：与 10ms 硬件 tick 回绕安全，不依赖调用次数 */
+    age = (uint32)(sys_tick_10ms - s_age_last_tick);
+    if (age >= (uint32)g_param.stale_max_tick) {
         s_track.img_stale = 1u;
     }
-    (void)sys_tick_10ms;
 }
 
 uint8 perception_frame_process(int32 odom_dist_cm, uint32 sys_tick_10ms)
@@ -248,7 +247,7 @@ uint8 perception_frame_process(int32 odom_dist_cm, uint32 sys_tick_10ms)
     g_pctx.last_tick = sys_tick_10ms;
     g_pctx.has_last_frame = 1u;
     s_age_frame_id = frame_id;
-    s_age_ticks = 0u;
+    s_age_last_tick = sys_tick_10ms;
 
     /* 1. 基础搜线 + 特征量化 + 多帧斜率补线 */
     findline_process(bitmap);

@@ -16,6 +16,7 @@
 
 void scheduler_init(void);     /* 安全锁优先 → 参数加载 → 各层 init → tick 启动 */
 void scheduler_run(void);      /* 主循环体，永不返回 */
-void scheduler_tick_isr(void); /* 10ms 硬件 tick 中断服务（仅置标志，禁重活） */
+void scheduler_tick_isr(void); /* 10ms 硬件 tick 中断服务（计数 + 出口看门狗 + 置标志） */
+uint32 scheduler_missed_ticks(void); /* 被合并/丢失的硬件 tick 计数（诊断） */
 
 #endif /* SCHEDULER_H */

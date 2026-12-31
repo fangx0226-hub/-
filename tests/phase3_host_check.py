@@ -488,16 +488,17 @@ for _ in range(16):
 check("speed 16 tick 后长直标记被移出", not spm.has_long())
 
 # 预减速：长直后遇弯道/障碍，扣 pre_decel_sub 且保下限
+# SPD_IX_CURVE1=7, SPD_IX_CURVE2=8, SPD_IX_OBS=3（移除 JOLT 后重新编号）
 def speed_predecel(base, has_long, ix, pre=60, floor=120):
     d = base
-    if has_long and ix in (8, 9, 4):
+    if has_long and ix in (7, 8, 3):
         d -= pre
     return max(floor, d)
 
 
-check("speed 长直后弯道预减速", speed_predecel(450, True, 8) == 390)
-check("speed 预减速不低于 spd_min_cm_s", speed_predecel(150, True, 4) == 120)
-check("speed 无长直不预减速", speed_predecel(450, False, 8) == 450)
+check("speed 长直后弯道预减速", speed_predecel(450, True, 7) == 390)
+check("speed 预减速不低于 spd_min_cm_s", speed_predecel(150, True, 3) == 120)
+check("speed 无长直不预减速", speed_predecel(450, False, 7) == 450)
 
 
 # ---------------------------------------------------------------------

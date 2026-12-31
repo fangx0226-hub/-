@@ -120,6 +120,8 @@ uint8 flash_param_save(CarState_e state)
     body_len = (uint16)offsetof(Param_t, crc16);
 
     /* ③ 计算并回填 CRC（g_param 为 XDATA，按字节指针访问） */
+    g_param.param_ver = PARAM_VERSION;
+    g_param.param_size = (uint16)sizeof(Param_t);
     g_param.magic = PARAM_MAGIC;
     crc = flash_crc16((const uint8 *)&g_param, body_len);
     g_param.crc16 = crc;
@@ -164,6 +166,18 @@ uint8 flash_param_load(CarState_e state)
     magic = (uint16)((uint16)byte_hi << 8 | byte_lo);
     if (magic != PARAM_MAGIC) {
         return FLASH_PARAM_ERR_CRC;     /* 空片/错版参数区 */
+    }
+
+    /* 版本/尺寸校验：布局不一致立即拒绝，由调用方回退默认参数 */
+    byte_lo = flash_read_byte(FLASH_PARAM_SECTOR_ADDR + (uint32)offsetof(Param_t, param_ver));
+    byte_hi = flash_read_byte(FLASH_PARAM_SECTOR_ADDR + (uint32)(offsetof(Param_t, param_ver) + 1u));
+    if ((uint16)((uint16)byte_hi << 8 | byte_lo) != PARAM_VERSION) {
+        return FLASH_PARAM_ERR_CRC;
+    }
+    byte_lo = flash_read_byte(FLASH_PARAM_SECTOR_ADDR + (uint32)offsetof(Param_t, param_size));
+    byte_hi = flash_read_byte(FLASH_PARAM_SECTOR_ADDR + (uint32)(offsetof(Param_t, param_size) + 1u));
+    if ((uint16)((uint16)byte_hi << 8 | byte_lo) != (uint16)sizeof(Param_t)) {
+        return FLASH_PARAM_ERR_CRC;
     }
 
     /* crc 字段读取（末尾 2 字节） */

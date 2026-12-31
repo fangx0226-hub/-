@@ -84,11 +84,9 @@ void param_default_load(void)
     g_param.obs_dist_win_cm         = 15u;    /* GND22 障碍窗 */
     g_param.startline_min_dist_cm   = 1000u;  /* 发车 10m 后启用 */
     g_param.startline_stop_dist_cm  = 40u;    /* GND22 停车滑行 0.4m */
-    g_param.jolt_pos_win_cm         = 200u;   /* 颠簸位置窗 ±2m（一-5） */
     g_param.elem_timeout_tick       = 600u;   /* 元素兜底超时 6s 占位 */
 
     /* --- 速度档位（cm/s，GND22 优先级链溯源，实车重标） --- */
-    g_param.spd_lvl[SPD_IX_JOLT]   = 230u;   /* GND22 s_jolt */
     g_param.spd_lvl[SPD_IX_FINAL]  = 600u;   /* GND22 冲线 */
     g_param.spd_lvl[SPD_IX_RING]   = 310u;   /* GND22 s_huan 低位档 */
     g_param.spd_lvl[SPD_IX_RAMP]   = 230u;   /* GND22 s_podao */
@@ -138,6 +136,13 @@ void param_default_load(void)
     g_param.spd_accel_step   = 30u;    /* 每 tick 最大速度变化 30cm/s 占位 */
     g_param.spd_min_cm_s     = 120u;   /* 运行速度下限 120cm/s 占位 */
 
+    /* --- L4 安全保护/唯一出口（Phase 4 P0） --- */
+    g_param.outlet_vmax_cm_s       = 600u;  /* 出口绝对速度上限，实车标定 */
+    g_param.outlet_lease_tick      = 10u;   /* 100ms 无出口心跳 → 看门狗归零 */
+    g_param.line_hold_tick         = 5u;    /* 50ms 无有效中线 → hold 零输出 */
+    g_param.line_recover_frames    = 3u;    /* 连续 3 个有效新帧才解除 hold */
+    g_param.enc_stale_confirm_tick = 20u;   /* 200ms 单路编码器停更确认 */
+
     /* --- 120 行赛道半宽表（透视标定，一-9 审计建议重标） ---
      * 占位线性近似（按原生 188 宽等比占位）：远端(行0)≈29px → 近端(行118)≈82px。
      * 标定条件：摄像头型号已锁定逐飞 总钻风 MT9V034（188x120），
@@ -148,6 +153,8 @@ void param_default_load(void)
     }
 
     /* --- flash 校验字段 --- */
+    g_param.param_ver = PARAM_VERSION;
+    g_param.param_size = (uint16)sizeof(Param_t);
     g_param.magic = PARAM_MAGIC;
     g_param.crc16 = 0u;      /* 保存时由 flash_param 重算 */
 }

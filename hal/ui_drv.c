@@ -25,6 +25,9 @@
 /* 按键消抖：连续 3 个 10ms 采样一致才更新稳定键值（30ms 消抖窗） */
 #define KEY_DEBOUNCE_N  3u
 
+/* 上电释放确认：所有键连续释放 5 个 10ms 采样后才允许首次按键事件 */
+#define KEY_BOOT_RELEASE_TICKS  5u
+
 /* =====================================================================
  * 内部状态
  * ===================================================================== */
@@ -36,6 +39,8 @@ static uint8  s_key_raw = 0;        /* 最近一次采样键值 */
 static uint8  s_key_stable = 0;     /* 消抖后稳定键值 */
 static uint8  s_key_same_cnt = 0;   /* 连续一致采样计数 */
 static uint8  s_key_output = 0;     /* 待读取的一次性键值（读后清零） */
+static uint8  s_key_release_ticks = 0; /* 上电后连续释放计数 */
+static uint8  s_boot_released = 0;  /* 1=上电释放确认完成，首次按键事件已允许 */
 
 static uint8  s_led_mask = 0;       /* LED 状态位图缓存 */
 
@@ -129,6 +134,8 @@ void ui_init(void)
     s_key_stable = 0;
     s_key_same_cnt = 0;
     s_key_output = 0;
+    s_key_release_ticks = 0;
+    s_boot_released = 0;
 
     s_led_mask = 0;
     led_write(0);
@@ -163,8 +170,31 @@ void ui_10ms(void)
         }
     }
 
-    /* --- 按键消抖（连续 KEY_DEBOUNCE_N 次一致采样才更新） --- */
+    /* --- 上电按键释放锁存：所有键连续释放 >=5 tick 后才允许首次按键事件 --- */
     k = key_sample();
+    if (s_boot_released == 0u) {
+        if (k == 0u) {
+            if (s_key_release_ticks < KEY_BOOT_RELEASE_TICKS) {
+                s_key_release_ticks++;
+            }
+            if (s_key_release_ticks >= KEY_BOOT_RELEASE_TICKS) {
+                s_boot_released = 1u;
+                s_key_raw = 0u;
+                s_key_stable = 0u;
+                s_key_same_cnt = KEY_DEBOUNCE_N;
+                s_key_output = 0u;
+            }
+        } else {
+            s_key_release_ticks = 0u;
+            s_key_raw = k;
+            s_key_stable = 0u;
+            s_key_same_cnt = 0u;
+            s_key_output = 0u;
+        }
+        return;
+    }
+
+    /* --- 按键消抖（连续 KEY_DEBOUNCE_N 次一致采样才更新） --- */
     if (k == s_key_raw) {
         if (s_key_same_cnt < KEY_DEBOUNCE_N) {
             s_key_same_cnt++;
@@ -210,4 +240,9 @@ uint8 ui_key_read(void)
     uint8 k = s_key_output;
     s_key_output = 0;    /* 一次性键值：读后清零 */
     return k;
+}
+
+uint8 ui_boot_key_released(void)
+{
+    return s_boot_released;
 }

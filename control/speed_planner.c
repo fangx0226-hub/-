@@ -5,7 +5,7 @@
  *
  * 继承 GND22 思想（AGENTS 一-9/一-10）：
  *   - 元素→速度映射用显式优先级链：
- *     颠簸 > 起跑线(冲线) > 环岛 > 坡道 > 障碍 > 十字 > 超直 > 短直 > 弯道
+ *     起跑线(冲线) > 环岛 > 坡道 > 障碍 > 十字 > 超直 > 短直 > 弯道
  *   - 历史路型队列：固定长度 16 环形缓冲，位掩码索引
  *     idx = (idx + 1) & 0x0F（禁止动态长度/整体移位）
  *   - 编码器直道距离门控：连续直道里程 ≥ history_gate_cm 才标记
@@ -173,11 +173,6 @@ void speed_planner_10ms(const TrackInfo_t *track)
 
     /* ---------- 显式优先级链：元素→速度档 ---------- */
     switch (elem) {
-    case ELEM_JOLT:
-        spd_ix = SPD_IX_JOLT;
-        has_ix = 1u;
-        road_cls = ROAD_CLASS_ELEMENT;
-        break;
     case ELEM_STARTLINE:
         spd_ix = SPD_IX_FINAL;
         has_ix = 1u;

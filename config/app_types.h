@@ -89,6 +89,21 @@ typedef enum {
     CAR_FAULT         /* 堵转/急停/异常：电机安全锁生效 + 故障码上报 */
 } CarState_e;
 
+/* 停车/故障原因码（stop_mgr 持有，供保护层/日志查询） */
+typedef enum {
+    STOP_REASON_NONE = 0,
+    STOP_REASON_KEY_STOP,
+    STOP_REASON_KEY_FAULT,
+    STOP_REASON_VISION_STALE,
+    STOP_REASON_LINE_LOST,
+    STOP_REASON_ENC_L_STALE,
+    STOP_REASON_ENC_R_STALE,
+    STOP_REASON_STALL,
+    STOP_REASON_STARTLINE_DONE,
+    STOP_REASON_OUTLET_WDOG,
+    STOP_REASON_IMU_NOT_READY
+} StopReason_e;
+
 /* =====================================================================
  * 六、赛道元素类型（perception 识别输出）
  * ===================================================================== */
@@ -99,8 +114,7 @@ typedef enum {
     ELEM_RING,        /* 环岛 */
     ELEM_RAMP,        /* 坡道 */
     ELEM_OBS,         /* 障碍 */
-    ELEM_STARTLINE,   /* 起跑线 */
-    ELEM_JOLT         /* 颠簸段（编码器位置窗门控输出） */
+    ELEM_STARTLINE    /* 起跑线 */
 } ElemType_e;
 
 /* =====================================================================
@@ -143,20 +157,20 @@ typedef struct {
  *   距离阈值单位 cm；时间阈值单位 10ms tick（AGENTS 二-12）。
  * ===================================================================== */
 #define PARAM_MAGIC   0x5A33u    /* flash 参数区魔数 */
+#define PARAM_VERSION 2u         /* 参数布局版本（字段/含义变更时递增） */
 #define FORE_TABLE_N  16         /* 速度→前瞻预查表项数 */
-#define SPD_LVL_N     10         /* 速度档位表项数 */
+#define SPD_LVL_N     9          /* 速度档位表项数 */
 
 /* 速度档位表索引（speed_planner 优先级链引用） */
-#define SPD_IX_JOLT   0          /* 颠簸段 */
-#define SPD_IX_FINAL  1          /* 冲终点 */
-#define SPD_IX_RING   2          /* 环岛 */
-#define SPD_IX_RAMP   3          /* 坡道 */
-#define SPD_IX_OBS    4          /* 障碍 */
-#define SPD_IX_CROSS  5          /* 十字 */
-#define SPD_IX_MAX    6          /* 超直道 */
-#define SPD_IX_SHORT  7          /* 短直道 */
-#define SPD_IX_CURVE1 8          /* 普通弯 */
-#define SPD_IX_CURVE2 9          /* 深弯 */
+#define SPD_IX_FINAL  0          /* 冲终点 */
+#define SPD_IX_RING   1          /* 环岛 */
+#define SPD_IX_RAMP   2          /* 坡道 */
+#define SPD_IX_OBS    3          /* 障碍 */
+#define SPD_IX_CROSS  4          /* 十字 */
+#define SPD_IX_MAX    5          /* 超直道 */
+#define SPD_IX_SHORT  6          /* 短直道 */
+#define SPD_IX_CURVE1 7          /* 普通弯 */
+#define SPD_IX_CURVE2 8          /* 深弯 */
 
 typedef struct {
     /* --- 舵机（steer_ctrl） --- */
@@ -210,7 +224,6 @@ typedef struct {
     uint16 obs_dist_win_cm;           /* 障碍状态距离窗 */
     uint16 startline_min_dist_cm;     /* 起跑线识别启用距离（GND22: 发车 10m） */
     uint16 startline_stop_dist_cm;    /* 识别起跑线后滑行停车距离（GND22: 40） */
-    uint16 jolt_pos_win_cm;           /* 颠簸记距位置窗 ±cm（一-5 编码器门控） */
     uint16 elem_timeout_tick;         /* 元素状态机兜底超时，tick */
 
     /* --- 速度档位表（cm/s，speed_planner 优先级链引用） --- */
@@ -255,15 +268,27 @@ typedef struct {
     uint16 spd_accel_step;            /* 每 10ms tick 目标速度最大变化，cm/s */
     uint16 spd_min_cm_s;              /* 正常运行速度下限，cm/s */
 
+    /* --- L4 安全保护/唯一出口（Phase 4 P0） --- */
+    uint16 outlet_vmax_cm_s;          /* 出口绝对速度上限，cm/s */
+    uint16 outlet_lease_tick;         /* 出口心跳租约阈值，tick */
+    uint16 line_hold_tick;            /* 中线丢失输出 hold 阈值，tick */
+    uint8  line_recover_frames;       /* 中线恢复需连续有效新帧数 */
+    uint16 enc_stale_confirm_tick;    /* 单路编码器停更确认阈值，tick */
+
     /* --- 120 行赛道半宽标定表（像素，透视标定） ---
      * 标定条件：摄像头型号/高度/镜头未锁定，当前为占位线性近似，
      * Phase 2 实车标定后整体覆写（AGENTS 二-5 注明标定条件）。 */
     uint16 half_width[IMG_H];
 
     /* --- flash 校验（必须位于结构体末尾，整体 CRC 覆盖之前所有字段） --- */
+    uint16 param_ver;   /* 参数布局版本（PARAM_VERSION） */
+    uint16 param_size;  /* 结构体字节数（sizeof(Param_t)） */
     uint16 magic;
     uint16 crc16;
 } Param_t;
+
+/* C89 编译期容量断言：Param_t 必须能放入单页 512B 参数区 */
+typedef char param_size_check[(sizeof(Param_t) <= 512) ? 1 : -1];
 
 /* 运行参数唯一实例（定义于 param_default.c；flash_param 负责加载/保存） */
 extern XDATA Param_t g_param;

@@ -29,7 +29,7 @@ static uint16 s_pulse_us = 1500u;   /* 当前脉宽（限位内） */
 void servo_init(void)
 {
     /* 硬件 PWM 通道初始化：PWME_CH1P_PA0，50Hz，初始占空比 0；
-     * 随后 control_reset 会通过 servo_set_pulse 写入中位脉宽 */
+     * 随后唯一出口 outlet 在 control_reset 时写入中位脉宽 */
     pwm_init(PWME_CH1P_PA0, SERVO_PWM_FREQ_HZ, 0u);
     s_pulse_us = g_param.servo_center_us;
 }

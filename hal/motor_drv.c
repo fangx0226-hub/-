@@ -15,8 +15,10 @@
  * 安全设计（AGENTS 一-13）：
  *   nSLEEP 由驱动板 SW1 物理开关控制（接 3.3V LDO，MCU 无权操作）→
  *   停车锁纯软件义务：未发车/停车态 motor_stop_lock() 强制 PWM=0；
+ *   解锁只允许唯一出口 control/outlet.c 调用 motor_unlock()；
  *   IAP 校验用 motor_pwm_all_zero() 查询。
  * 换向保护：方向切换时插入 1 个控制周期 0 占空比软停，防直通冲击。
+ * ISR 急停：motor_emergency_zero() 只做寄存器写，供 10ms 定时器看门狗调用。
  */
 
 #include "hal_drivers.h"
@@ -30,7 +32,7 @@
  * ===================================================================== */
 static int8  s_dir_l = 0;
 static int8  s_dir_r = 0;
-static uint8 s_lock = 0;
+static volatile uint8 s_lock = 0;
 
 /* 单轮输出分解：duty(int16, 正=前进) → EN(PWM 占空比) + PH(DIR 电平) */
 static void motor_out_single(int8 *cur_dir, int16 duty,
@@ -40,7 +42,7 @@ static void motor_out_single(int8 *cur_dir, int16 duty,
     uint16 abs_duty = 0;
 
     /* 停车锁：强制 0 输出（调用侧已拦截，此处双保险） */
-    if (s_lock != 0) {
+    if (s_lock != 0u) {
         *cur_dir = 0;
         pwm_set_duty(en_ch, 0u);
         gpio_set_level(ph_pin, 0u);
@@ -105,7 +107,7 @@ void motor_set(int16 l_duty, int16 r_duty)
     int16 ld = 0;
     int16 rd = 0;
 
-    if (s_lock != 0) {
+    if (s_lock != 0u) {
         return;             /* 停车锁期间拒绝一切输出请求 */
     }
 
@@ -119,16 +121,40 @@ void motor_set(int16 l_duty, int16 r_duty)
     motor_out_single(&s_dir_r, rd, PWMB_CH2_P75, IO_P74);
 }
 
+void motor_unlock(void)
+{
+    /* 仅允许 control/outlet.c 在允许动力且无故障时调用；其余场景保持锁存 */
+    s_lock = 0u;
+}
+
 void motor_stop_lock(void)
 {
-    /* 双轮 PWM=0 + PH=0 + 方向清零 + 锁存标志置位 */
+    /* 双轮 PWM=0 + PH=0 + 方向清零 + 锁存标志置位（非 ISR 路径） */
     pwm_set_duty(PWMB_CH4_P77, 0u);
     pwm_set_duty(PWMB_CH2_P75, 0u);
     gpio_set_level(IO_P76, 0u);
     gpio_set_level(IO_P74, 0u);
     s_dir_l = 0;
     s_dir_r = 0;
-    s_lock = 1;
+    s_lock = 1u;
+}
+
+void motor_emergency_zero(void)
+{
+    /* ISR 安全路径：只做寄存器写，不调用任何高层库函数/循环/延时。
+     * 先置停车锁，防止 ISR 返回后主循环继续写入非零占空比；
+     * PH 引脚在 PWM=0 时无驱动输出，保持原电平即可。 */
+    s_lock = 1u;
+    s_dir_l = 0;
+    s_dir_r = 0;
+#ifdef __C251__
+    /* 直接清零 PWMB CH4（P7.7 左轮）与 CH2（P7.5 右轮）比较寄存器；
+     * 具体寄存器名需在 Keil C251 + 逐飞 STC32G144K 库 V3.2.1 下核对。 */
+    PWMB_CCR4H = 0u;
+    PWMB_CCR4L = 0u;
+    PWMB_CCR2H = 0u;
+    PWMB_CCR2L = 0u;
+#endif
 }
 
 uint8 motor_pwm_all_zero(void)

@@ -49,7 +49,9 @@ uint32 camera_frame_id(void);          /* 已锁存帧计数（帧号一致性�
  * ===================================================================== */
 void  motor_init(void);                /* PWM/DIR 引脚初始化，初始即锁定 PWM=0 */
 void  motor_set(int16 l_duty, int16 r_duty); /* 正=前进 负=倒转；内部分解 EN/PH */
+void  motor_unlock(void);              /* 解除停车锁（仅允许 control/outlet.c 调用） */
 void  motor_stop_lock(void);           /* 强制双轮 PWM=0 并锁存（停车安全锁） */
+void  motor_emergency_zero(void);      /* ISR 安全：直接写寄存器清零 PWM 占空比 */
 uint8 motor_pwm_all_zero(void);        /* 1=双轮当前 PWM 均为 0（IAP 前置校验） */
 
 /* =====================================================================
@@ -99,5 +101,6 @@ void   ui_buzzer_beep(uint8 times);    /* 事件提示（过十字 1/障碍 2/�
 void   ui_led_set(uint8 mask);         /* LED 状态位图 */
 uint8  ui_switch_read(void);           /* 2 位拨码 SW1（bit0=PB.0, bit1=PB.1，1=合上） */
 uint8  ui_key_read(void);              /* 消抖后键值位图：bit0~3=KEY1~KEY4 */
+uint8  ui_boot_key_released(void);     /* 1=上电后所有键连续释放 ≥5 tick，首次按键事件已允许 */
 
 #endif /* HAL_DRIVERS_H */
